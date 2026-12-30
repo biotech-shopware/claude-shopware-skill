@@ -2,7 +2,7 @@
 
 Shopware 6.7 development and review guidance with explicit 6.6 compatibility. One self-contained skill covers backend/DAL, classic storefront, administration, CMS, payments, recurring commerce, cart/checkout, cache/Varnish, queues, indexing, translations, accessibility, and testing.
 
-This branch prepares **shopware-knowledge 0.10.0** for review and integration into Shopware AI Coding Tools. It is not a published release. The plugin name changes; the skill remains `shopware-development`. References do not limit reasoning, investigation, or solution breadth.
+The `dev` branch holds **shopware-knowledge 0.11.0**: version 0.10.0 as contributed to Shopware AI Coding Tools, plus corrections from a full check against Shopware source and the entrypoint improvements that follow as a second contribution. It is not a published release. The plugin is named `shopware-knowledge`; the skill remains `shopware-development`. References do not limit reasoning, investigation depth, or solution breadth.
 
 Review: [source preparation #5](https://github.com/biotech-shopware/claude-shopware-skill/pull/5) and [upstream contribution #203](https://github.com/shopwareLabs/ai-coding-tools/pull/203). The upstream contribution targets `main`; installation below uses the source review branch until maintainer acceptance.
 
@@ -74,7 +74,7 @@ No MCP runtime, hook, external service, or additional plugin is required. When i
 ## Contents
 
 - [Skill and topic routing](plugins/shopware-knowledge/skills/shopware-development/SKILL.md)
-- [Plugin documentation](plugins/shopware-knowledge/README.md) and [detailed 0.10.0 changes](plugins/shopware-knowledge/CHANGELOG.md)
+- [Plugin documentation](plugins/shopware-knowledge/README.md) and [detailed changes](plugins/shopware-knowledge/CHANGELOG.md)
 - [Source verification](docs/maintenance/source-verification.md): statements checked against Shopware core, and what was corrected
 - [Scored evaluation cases](eval/README.md) and [installation checks](docs/verify-install.md)
 - [Maintenance records](docs/maintenance/README.md), including the frozen 0.10.0 preparation documents

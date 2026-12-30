@@ -58,7 +58,7 @@ Keep each concern in one place:
 - Plugin lifecycle methods, version-bump requirements, activation ordering, and `updateDestructive` semantics belong in `26-plugin-lifecycle-and-activation.md`.
 - CMS slot configuration, resolvers, and administration previews belong in `27-cms-elements-and-blocks.md`.
 - Detected local environment operations and dump safety belong in `28-local-dev-environment.md`.
-- Messenger routing, handler idempotency, message size limits, and the webhook transport belong in `messenger-handlers.md`.
+- Messenger routing, handler idempotency, message size limits, and the webhook transport belong in `29-messenger-handlers.md`.
 
 Do not repeat the same rule in multiple files unless the split would otherwise hide a critical safety boundary. Use short cross-references instead.
 

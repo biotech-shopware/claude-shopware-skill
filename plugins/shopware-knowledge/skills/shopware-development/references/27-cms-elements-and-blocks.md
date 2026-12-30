@@ -1,6 +1,6 @@
 # CMS Elements and Blocks
 
-Index: data model, where slot config really lives, admin registration, inheritance wrappers, previews, storefront resolvers, storefront templates, translating CMS content, layout data vs code, review prompts.
+Contents: [Data Model](#data-model), [How The Storefront Merges Overrides](#how-the-storefront-merges-overrides), [Admin Registration](#admin-registration), [Inheritance Wrappers (6.7.5+)](#inheritance-wrappers-675), [Previews And Block Thumbnails](#previews-and-block-thumbnails), [Storefront Resolvers](#storefront-resolvers), [Storefront Templates](#storefront-templates), [Translating CMS Content](#translating-cms-content), [Layout Content Is Data, Not Code](#layout-content-is-data-not-code), [Review Prompts](#review-prompts)
 
 Source baseline: Shopware v6.7.15.1 core and admin. Observed symptoms below still need reproduction in the target theme/configuration. Short rules for CMS also live in `12-extension-patterns.md`; this file is the deep reference.
 

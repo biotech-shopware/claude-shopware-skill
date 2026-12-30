@@ -1,5 +1,7 @@
 # Internationalization and Snippets
 
+Contents: [Core Rules](#core-rules), [Storefront and Admin Snippets](#storefront-and-admin-snippets), [Entity Translations](#entity-translations), [Validation and Release Checks](#validation-and-release-checks), [Country-Agnostic Base Snippet Layer (6.7.3+)](#country-agnostic-base-snippet-layer-673), [Snippet CLI (Target-Version Check)](#snippet-cli-target-version-check), [Language Pack Sunset In 6.8](#language-pack-sunset-in-68), [Theme Snippet Keys Required In 6.8](#theme-snippet-keys-required-in-68)
+
 ## Core Rules
 
 - Keep storefront snippets, admin snippets, and entity translations explicit. Do not mix them into one vague "translations" bucket.

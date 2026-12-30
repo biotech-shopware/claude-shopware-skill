@@ -31,7 +31,7 @@ class PackageTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.skill = self.root / validator.SKILL
         self.plugin = self.root / validator.PLUGIN
-        self.write(self.skill / "SKILL.md", "---\nname: shopware-development\nversion: 0.10.0\ndescription: Review and implement Shopware extensions.\n---\n# Development\n\nRead [backend](references/backend.md) for backend changes.\n")
+        self.write(self.skill / "SKILL.md", "---\nname: shopware-development\nversion: 0.10.0\ndescription: Review and implement Shopware extensions.\n---\n# Development\n\nRead [backend](references/backend.md) for backend changes and [transactions](references/transactions.md) for payments.\n")
         self.write(self.skill / "LICENSE", "MIT License\n\nCopyright (c) Example Maintainers\n")
         self.write(self.skill / "references/backend.md", "# Backend\n\nSee [transactions][tx].\n\n[tx]: transactions.md#transactions\n")
         self.write(self.skill / "references/transactions.md", "# Transactions\n\nResolve the owning customer before changing a stored method.\n")
@@ -70,8 +70,21 @@ class PackageTests(unittest.TestCase):
         self.assert_code("license-notice")
 
     def test_reference_must_be_reachable(self):
-        self.write(self.skill / "references/backend.md", "# Backend\n\nBackend instructions.\n")
+        self.write(self.skill / "references/orphan.md", "# Orphan\n\nNothing links here.\n")
         self.assert_code("unreachable-reference")
+
+    def test_reference_must_be_linked_from_the_entrypoint(self):
+        self.write(self.skill / "references/nested.md", "# Nested\n\nOnly backend links here.\n")
+        path = self.skill / "references/backend.md"
+        self.write(path, path.read_text() + "\nSee [nested](nested.md).\n")
+        self.assert_code("not-linked-from-entry")
+
+    def test_long_reference_needs_a_contents_line(self):
+        path = self.skill / "references/transactions.md"
+        self.write(path, "# Transactions\n\n" + "Rule.\n" * 110)
+        self.assert_code("missing-contents")
+        self.write(path, "# Transactions\n\nContents: [Rules](#rules)\n\n## Rules\n\n" + "Rule.\n" * 110)
+        self.assertEqual([], self.errors())
 
     def test_broken_link(self):
         self.write(self.skill / "references/backend.md", "[Missing](missing.md)\n")

@@ -1,6 +1,6 @@
 # Extension Patterns
 
-Index: config, Flow Builder, CMS, import/export, media, rules, line items, mail, product/catalog choices.
+Contents: [Plugin Configuration](#plugin-configuration), [Flow Builder](#flow-builder), [CMS Elements and Blocks](#cms-elements-and-blocks), [Import and Export](#import-and-export), [Media Handling](#media-handling), [Rule Builder Conditions](#rule-builder-conditions), [Custom Line Item Types](#custom-line-item-types), [Mail and Notification Patterns](#mail-and-notification-patterns), [Product and Catalog Extension Choices](#product-and-catalog-extension-choices), [6.7 Extension Pattern Changes](#67-extension-pattern-changes)
 
 ## Plugin Configuration
 

@@ -1,6 +1,6 @@
 # Local Development With `shopware-cli project` And Docker
 
-Index: how the pieces fit, project config, generated compose and overrides, services and ports, lifecycle commands, running commands in the container, builds and watchers, queue/scheduler/search locally, mail safety with production data, testing pitfalls, migrating from devenv or Lando, agent instructions.
+Contents: [How The Pieces Fit](#how-the-pieces-fit), [Services And Ports](#services-and-ports), [Lifecycle](#lifecycle), [Running Commands](#running-commands), [Builds And Watchers](#builds-and-watchers), [Git Worktrees](#git-worktrees), [Queue, Scheduled Tasks, And Search](#queue-scheduled-tasks-and-search), [Production Data Safety](#production-data-safety), [Testing Pitfalls](#testing-pitfalls), [Migrating From devenv](#migrating-from-devenv), [Agent Instructions For The Project](#agent-instructions-for-the-project)
 
 Use this reference only after detecting a `shopware-cli project` **generated Docker** environment (`environments.local.type: docker`, generated compose header, and the actual services). It does not mandate Docker, replacing devenv/Lando, or changing a healthy project runtime. Baseline examples were captured with CLI 0.19.1 and generated Shopware 6.7 compose files; CLI 0.19.5 help/schema reconfirms the configuration/command interfaces, not every historical image/default. Items marked *observed* are diagnostic leads, not source-proven universal behaviour.
 

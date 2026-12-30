@@ -1,6 +1,6 @@
 # Testing Patterns
 
-Index: scope, core traits, fixtures, repository mocks, Store API/checkout tests, migration/wiring tests, admin/frontend notes.
+Contents: [Test Scope](#test-scope), [Core Shopware Test Traits](#core-shopware-test-traits), [Fixtures and Builders](#fixtures-and-builders), [Repository Mocks](#repository-mocks), [Store API and Checkout Tests](#store-api-and-checkout-tests), [Migration and Wiring Tests](#migration-and-wiring-tests), [Coverage As A Review Finding](#coverage-as-a-review-finding), [Admin and Frontend Notes](#admin-and-frontend-notes)
 
 ## Test Scope
 

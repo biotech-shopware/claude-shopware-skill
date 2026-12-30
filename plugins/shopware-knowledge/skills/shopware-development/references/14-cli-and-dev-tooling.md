@@ -1,5 +1,7 @@
 # CLI and Dev Tooling
 
+Contents: [Console Commands](#console-commands), [Workers and Transports](#workers-and-transports), [Static Analysis and Quality Gates](#static-analysis-and-quality-gates), [Local Development and Debugging](#local-development-and-debugging), [CI Behavior](#ci-behavior), [6.7 CLI Additions](#67-cli-additions)
+
 ## Console Commands
 
 - Build commands with Symfony console conventions: clear name, description, arguments, options, and help text.

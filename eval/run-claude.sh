@@ -15,6 +15,12 @@
 # Reviews run with read-only tools. Every run is a model call billed to your
 # account: pass --max-cost-usd. Needs Claude Code 2.1.269 or later.
 #
+# Environment:
+#   SHOPWARE_EVAL_CASES    a directory of ready-made `claude plugin eval` cases to use
+#                          instead of generating them from cases.json (for example
+#                          private project cases that must stay out of this repository)
+#   SHOPWARE_EVAL_RESULTS  where to write results (default: eval/results in this checkout)
+#
 # Examples:
 #   eval/run-claude.sh new worktree --runs 2 --max-cost-usd 15
 #   eval/run-claude.sh current 69ad424 --case c01 --runs 1 --max-cost-usd 2
@@ -51,10 +57,17 @@ else
     rm -rf "$WORK/extract"
 fi
 
-# The ${array[@]+...} form keeps an empty array working under `set -u` on bash 3.2 (macOS).
-python3 "$ROOT/eval/to_plugin_evals.py" "$PLUGIN/evals" ${GENERATOR_ARGS[@]+"${GENERATOR_ARGS[@]}"}
+if [ -n "${SHOPWARE_EVAL_CASES:-}" ]; then
+    [ -d "$SHOPWARE_EVAL_CASES" ] || { echo "error: SHOPWARE_EVAL_CASES is not a directory" >&2; exit 1; }
+    mkdir -p "$PLUGIN/evals"
+    cp -R "$SHOPWARE_EVAL_CASES/." "$PLUGIN/evals/"
+    if [ "$SRC" = "none" ]; then find "$PLUGIN/evals" -name 'skill-fired.md' -delete; fi
+else
+    # The ${array[@]+...} form keeps an empty array working under `set -u` on bash 3.2 (macOS).
+    python3 "$ROOT/eval/to_plugin_evals.py" "$PLUGIN/evals" ${GENERATOR_ARGS[@]+"${GENERATOR_ARGS[@]}"}
+fi
 
-RESULTS="$ROOT/eval/results/${ARM}-$(date +%Y%m%dT%H%M%S)"
+RESULTS="${SHOPWARE_EVAL_RESULTS:-$ROOT/eval/results}/${ARM}-$(date +%Y%m%dT%H%M%S)"
 mkdir -p "$RESULTS"
 echo "plugin under test: $PLUGIN"
 echo "results:           $RESULTS"

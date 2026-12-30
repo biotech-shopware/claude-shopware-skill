@@ -2,8 +2,8 @@
 """Structural checks for the shopware-development skill that no other tool runs.
 
 Checks the entrypoint metadata, local links and heading anchors, that every
-reference can be reached from SKILL.md, the bundled license and private-path
-hygiene. Standard library only. It does not test model behavior or whether a
+reference is linked directly from SKILL.md, that long references open with a
+contents line, the bundled license and private-path hygiene. Standard library only. It does not test model behavior or whether a
 rule matches Shopware source.
 """
 
@@ -19,6 +19,7 @@ PLUGIN = Path("plugins/shopware-knowledge")
 SKILL = PLUGIN / "skills/shopware-development"
 NAME = "shopware-development"
 DESCRIPTION_BUDGET = 1024
+CONTENTS_THRESHOLD = 100
 MANIFESTS = (".claude-plugin/plugin.json", ".codex-plugin/plugin.json")
 
 
@@ -254,6 +255,16 @@ class PackValidator:
         for path in graph:
             if path.is_relative_to(skill / "references") and path not in reached:
                 self.error("unreachable-reference", path, "no route from SKILL.md")
+        # Authoring rules: references sit one level below SKILL.md, and long ones open with a contents line.
+        direct = graph.get(entry, set())
+        for path, text in texts.items():
+            if not path.is_relative_to(skill / "references"):
+                continue
+            if path in reached and path not in direct:
+                self.error("not-linked-from-entry", path, "link every reference directly from SKILL.md")
+            lines = text.splitlines()
+            if len(lines) > CONTENTS_THRESHOLD and not any(line.startswith("Contents:") for line in lines[:12]):
+                self.error("missing-contents", path, f"references over {CONTENTS_THRESHOLD} lines need a 'Contents:' line near the top")
 
     def run(self):
         self.metadata()

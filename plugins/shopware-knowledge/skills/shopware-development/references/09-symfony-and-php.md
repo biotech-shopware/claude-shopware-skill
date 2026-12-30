@@ -1,5 +1,7 @@
 # Symfony and PHP
 
+Contents: [Symfony Rules That Matter in Shopware](#symfony-rules-that-matter-in-shopware), [PHP Baseline](#php-baseline), [Shopware-Specific Translation of These Rules](#shopware-specific-translation-of-these-rules), [Registered But Inert Code](#registered-but-inert-code), [6.7 Runtime And Framework Notes](#67-runtime-and-framework-notes), [Source Anchors](#source-anchors)
+
 ## Symfony Rules That Matter in Shopware
 
 - Prefer constructor injection and explicit service dependencies.

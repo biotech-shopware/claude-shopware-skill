@@ -24,4 +24,4 @@ The validator checks structure only: links and heading anchors, that every refer
 
 Once per month and before a release, review supported Shopware patch notes and stable source changes, relevant PHPStan rules, installed Symfony/PHP compatibility, and reported skill failures. Record inspected versions, decisions, and executed tests in the changelog/validation report. The cadence is a maintenance commitment, not a background automation.
 
-Ship `0.10.0` only after review. Keep Claude/Codex manifests, skill version, and plugin changelog synchronized using the host version-bump script. Do not publish a tag as part of the preparation branch.
+Keep both manifests and the `SKILL.md` version in sync; the validator checks it. Do not publish a tag from the `dev` branch.

@@ -1,6 +1,6 @@
 # Implementation Workflow
 
-Index: frame, inspect, extension point, chunking, safeguards, validation, regression scan, reporting, PR/QA template.
+Contents: [Step 1: Frame the Task](#step-1-frame-the-task), [Step 2: Inspect Before Editing](#step-2-inspect-before-editing), [Step 3: Choose the Extension Point](#step-3-choose-the-extension-point), [Step 4: Plan One Concern Per Chunk](#step-4-plan-one-concern-per-chunk), [Step 5: Implement Safely](#step-5-implement-safely), [Step 6: Validate the Smallest Useful Surface](#step-6-validate-the-smallest-useful-surface), [Step 7: Run a Regression Scan](#step-7-run-a-regression-scan), [Step 8: Report the Outcome](#step-8-report-the-outcome), [Step 9: Write PR Descriptions By Default](#step-9-write-pr-descriptions-by-default)
 
 ## Step 1: Frame the Task
 

@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.11.0] - Unreleased
+
+### Accuracy
+
+- Check every reference statement by statement against Shopware v6.7.15.1 (v6.6.10.30 for 6.6 statements) and correct the 149 of 974 checkable statements that did not match the source, including code examples that failed or misbehaved as written. Evidence per statement is in `docs/maintenance/source-verification.md`.
+- Add the caveats that prevent false review findings: core uses token-guarded GET routes on purpose, a login requirement is not an ownership check, and a route without `_acl` has no route-level privilege check.
+
+### Entrypoint and Navigation
+
+- Add an "Always Apply" block to `SKILL.md`: ten rules that hold in every mode, each linked to its reference, so they no longer depend on which topic is opened.
+- Link every reference directly from `SKILL.md`; `messenger-handlers.md` becomes `29-messenger-handlers.md` and joins the queue row.
+- Open every reference over 100 lines with a contents line.
+- Extend the description with the terms people use when they ask (DAL, Store API, Flow Builder, custom fields, OpenSearch, Meteor, upgrade from 6.6).
+
+### Maintenance
+
+- Remove the knowledge index, the path-only anchor check, the preservation gate and the upstream export generator. Keep a small standard-library validator and add a scored runner for the 14 fixed cases (`eval/run-claude.sh`).
+
 ## [0.10.0] - Unreleased
 
 ### Packaging and Integration

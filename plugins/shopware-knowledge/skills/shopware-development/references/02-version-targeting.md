@@ -1,6 +1,6 @@
 # Version Targeting
 
-Index: default rule, detection order, 6.7 deltas, PHP/Symfony/Redis versions, 6.6 compatibility, backport policy, migration playbook, replacement strategy, anchors.
+Contents: [Default Rule](#default-rule), [Detection Order](#detection-order), [6.7-First Deltas](#67-first-deltas), [Runtime Version Matrix (6.7 series)](#runtime-version-matrix-67-series), [Translation Migration Preparation](#translation-migration-preparation), [6.6 Compatibility Rules](#66-compatibility-rules), [Backport Policy](#backport-policy), [Compatibility Strategy](#compatibility-strategy), [Migration Playbook](#migration-playbook), [Replacement Strategy](#replacement-strategy), [Official Anchors](#official-anchors)
 
 ## Default Rule
 

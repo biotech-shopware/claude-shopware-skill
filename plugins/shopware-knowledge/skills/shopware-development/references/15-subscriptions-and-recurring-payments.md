@@ -1,6 +1,6 @@
 # Subscriptions and Recurring Payments
 
-Index: review boundaries, lifecycle, recurring orders, saved methods, provider truth, data exposure, multi-plugin triangulation, validation prompts.
+Contents: [Core Review Boundaries](#core-review-boundaries), [Subscription Lifecycle Rules](#subscription-lifecycle-rules), [Recurring Order Correctness](#recurring-order-correctness), [Saved Payment Methods and Provider Choice](#saved-payment-methods-and-provider-choice), [Provider Truth and Event Authority](#provider-truth-and-event-authority), [Data Exposure and Snapshot Retention](#data-exposure-and-snapshot-retention), [Multi-Plugin Triangulation](#multi-plugin-triangulation), [Validation Prompts](#validation-prompts), [6.7 Recurring Payment Notes](#67-recurring-payment-notes), [Middleware Retry Loops Cause Duplicate Renewals](#middleware-retry-loops-cause-duplicate-renewals)
 
 ## Core Review Boundaries
 

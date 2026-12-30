@@ -1,6 +1,6 @@
 # Accessibility and Template Best Practices
 
-Index: baseline, storefront alignment, Twig/theme guidance, JS guidance, ecommerce components, review evidence, anti-patterns.
+Contents: [Technical Target And Legal Context](#technical-target-and-legal-context), [Shopware 6.7 Storefront Alignment](#shopware-67-storefront-alignment), [Custom Theme and Twig Guidance](#custom-theme-and-twig-guidance), [Custom Storefront JS and Plugin Guidance](#custom-storefront-js-and-plugin-guidance), [Ecommerce Component Checklist](#ecommerce-component-checklist), [Review Heuristics and Evidence Inputs](#review-heuristics-and-evidence-inputs), [Anti-Patterns Learned From Reviews](#anti-patterns-learned-from-reviews), [6.7 Storefront Accessibility Baseline](#67-storefront-accessibility-baseline), [Theme Snippet Keys Required In 6.8](#theme-snippet-keys-required-in-68)
 
 Use sources in this order when accessibility is in scope:
 

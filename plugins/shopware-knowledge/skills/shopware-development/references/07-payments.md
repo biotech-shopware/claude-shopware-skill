@@ -1,6 +1,6 @@
 # Payments
 
-Index: non-negotiables, handler model, architecture, data collection, correctness, state sync, webhooks, saved methods, recurring/headless, validation.
+Contents: [Non-Negotiables](#non-negotiables), [Handler Model](#handler-model), [Recommended Architecture](#recommended-architecture), [Data Collection](#data-collection), [Correctness Rules](#correctness-rules), [State Sync Service](#state-sync-service), [Webhooks](#webhooks), [Saved Methods and Refunds](#saved-methods-and-refunds), [Recurring PSP Boundaries](#recurring-psp-boundaries), [Headless and Hosted Payment Contracts](#headless-and-hosted-payment-contracts), [Performance and Observability](#performance-and-observability), [Minimum Validation](#minimum-validation), [6.7 Payment Handler Contract](#67-payment-handler-contract), [Cart Token vs Context Token](#cart-token-vs-context-token), [Middleware Retry = Duplicate Orders](#middleware-retry--duplicate-orders), [External API In Cart (Tax, Shipping, Personalization)](#external-api-in-cart-tax-shipping-personalization)
 
 ## Non-Negotiables
 

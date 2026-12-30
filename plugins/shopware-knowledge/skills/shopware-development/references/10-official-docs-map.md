@@ -1,6 +1,6 @@
 # Official Docs Map
 
-Index: research protocol, Shopware docs, storefront/accessibility, admin/apps, payments, operations, Symfony, extension surfaces, core anchors.
+Contents: [Docs Research Protocol](#docs-research-protocol), [Versioned Shopware Docs](#versioned-shopware-docs), [Plugin Fundamentals](#plugin-fundamentals), [Data, Cart, Cache, and Async](#data-cart-cache-and-async), [Storefront and Themes](#storefront-and-themes), [Accessibility and U.S. Standards](#accessibility-and-us-standards), [Administration and Apps](#administration-and-apps), [Payments](#payments), [Quality, Security, and Operations](#quality-security-and-operations), [Symfony](#symfony), [Extension Surfaces](#extension-surfaces), [Core Source Anchors](#core-source-anchors)
 
 ## Docs Research Protocol
 

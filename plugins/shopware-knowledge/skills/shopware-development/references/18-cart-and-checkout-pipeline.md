@@ -1,6 +1,6 @@
 # Cart and Checkout Pipeline
 
-Index: pipeline model, collectors/processors, ordering, line items, validators, delivery/promotions, order conversion, hot paths, async, review prompts.
+Contents: [Core Pipeline Mental Model](#core-pipeline-mental-model), [Collector vs Processor](#collector-vs-processor), [Processor Ordering and Recalculation](#processor-ordering-and-recalculation), [Line Item Creation and Enrichment](#line-item-creation-and-enrichment), [Validators](#validators), [Delivery, Shipping, and Promotion Interactions](#delivery-shipping-and-promotion-interactions), [Order Conversion and Recalculation](#order-conversion-and-recalculation), [Hot-Path Red Lines](#hot-path-red-lines), [Async Handoff Boundaries](#async-handoff-boundaries), [Review Prompts](#review-prompts), [6.7 Cart Pipeline Changes](#67-cart-pipeline-changes), [Cart-Token vs Context-Token Pitfall](#cart-token-vs-context-token-pitfall), [External API In Cart](#external-api-in-cart)
 
 ## Core Pipeline Mental Model
 

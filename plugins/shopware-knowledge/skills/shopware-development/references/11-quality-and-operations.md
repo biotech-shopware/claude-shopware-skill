@@ -1,6 +1,6 @@
 # Quality and Operations
 
-Index: security, external APIs, observability, cache/queue/index operations, testing/CI, store readiness, failure modes, scheduled work.
+Contents: [Security Baseline](#security-baseline), [External API Resilience](#external-api-resilience), [Observability](#observability), [Cache, Queue, and Index Operations](#cache-queue-and-index-operations), [Testing and CI](#testing-and-ci), [Store Readiness](#store-readiness), [Common Failure Modes](#common-failure-modes), [Scheduled Tasks and Recurring Batches](#scheduled-tasks-and-recurring-batches), [6.7 Operational Defaults](#67-operational-defaults)
 
 ## Security Baseline
 

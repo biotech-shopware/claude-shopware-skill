@@ -1,6 +1,6 @@
 # Plugin Lifecycle and Activation
 
-Index: why this class of defect is invisible, lifecycle methods, the version chain, what needs a bump, migrations, `updateDestructive()`, fresh-install vs update, deployment ordering, review prompts.
+Contents: [Why This Class Of Defect Is Invisible](#why-this-class-of-defect-is-invisible), [Lifecycle Methods](#lifecycle-methods), [The Version Chain](#the-version-chain), [What Needs A Version Bump To Reach Production](#what-needs-a-version-bump-to-reach-production), [Migrations](#migrations), [Automatic vs Explicit Destructive Migrations](#automatic-vs-explicit-destructive-migrations), [Fresh Install vs Update — Behavioral Differences](#fresh-install-vs-update--behavioral-differences), [Deployment Ordering](#deployment-ordering), [Review Prompts](#review-prompts), [Source Anchors](#source-anchors)
 
 ## Why This Class Of Defect Is Invisible
 

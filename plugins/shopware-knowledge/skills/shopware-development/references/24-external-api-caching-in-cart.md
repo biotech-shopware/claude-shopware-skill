@@ -15,7 +15,7 @@ Repeated lookups can add latency or yield inconsistent intermediate values. Conv
 Classify the operation before choosing storage:
 
 1. **Read-only quotes/lookups:** reuse only for equivalent inputs and within provider/business validity. If reuse is forbidden or no valid value exists, perform a bounded live lookup or block with an actionable error.
-2. **Payment, capture, booking, reservation, reporting:** do not treat response caching as idempotency. Use a stable business-operation key, durable state, and provider reconciliation; see [Messenger recovery seams](messenger-handlers.md#durable-and-concurrent-idempotency) and [payments](07-payments.md).
+2. **Payment, capture, booking, reservation, reporting:** do not treat response caching as idempotency. Use a stable business-operation key, durable state, and provider reconciliation; see [Messenger recovery seams](29-messenger-handlers.md#durable-and-concurrent-idempotency) and [payments](07-payments.md).
 3. **Errors/timeouts:** do not cache them as successful quotes. A documented short negative-cache/circuit-breaker policy can bound repeated failures, but must distinguish failure from a valid zero tax/rate result and allow recovery. A timeout after a side effect is an unknown outcome, not a safe retry signal.
 4. **Cross-request data:** use deterministic scoped keys, a bounded lifetime appropriate to the data, and invalidation/revalidation for changes not captured by key variation. Manual admin invalidation is optional operational tooling, not a universal requirement.
 

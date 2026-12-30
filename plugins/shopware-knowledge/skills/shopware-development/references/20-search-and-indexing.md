@@ -1,6 +1,6 @@
 # Search and Indexing
 
-Index: search rules, mapping/fetch symmetry, indexer lifecycle, workers, query builders, operations, review prompts.
+Contents: [Search Rules](#search-rules), [Mapping and Fetch Symmetry](#mapping-and-fetch-symmetry), [Entity Indexer Lifecycle](#entity-indexer-lifecycle), [Reindexing and Worker Discipline](#reindexing-and-worker-discipline), [Query Builder Customization](#query-builder-customization), [Reindexing and Operations](#reindexing-and-operations), [Review Prompts](#review-prompts), [Targeted Reindexing](#targeted-reindexing), [Elasticsearch Env Vars](#elasticsearch-env-vars), [Queue Statistics With Frosh Tools](#queue-statistics-with-frosh-tools)
 
 ## Search Rules
 

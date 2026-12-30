@@ -1,13 +1,20 @@
 ---
 name: shopware-development
 description: >-
-  Plan, implement, debug, refactor, or review Shopware 6.7 plugins and projects,
-  with explicit 6.6 compatibility. Covers backend/DAL, lifecycle and migrations,
-  storefront Twig/JS/SCSS, administration, CMS, cart/checkout, payments and
-  recurring commerce, HTTP cache/Varnish, queues, indexing, translations,
-  accessibility, testing, and cross-plugin contracts. Use for Shopware-specific
-  architecture, development, audits, and source research.
-version: 0.10.0
+  Plans, implements, debugs, refactors, and reviews Shopware 6.7 plugins, apps,
+  themes, and projects, with explicit 6.6 compatibility. Covers backend and DAL
+  (entities, criteria, migrations, custom fields), plugin lifecycle and
+  deployment, Store API and Admin API routes and ACL, storefront Twig,
+  JavaScript plugins and SCSS, Administration (Vue, Meteor, Pinia, Vite), CMS
+  and Shopping Experiences, cart and checkout, payments and recurring commerce,
+  Flow Builder and Rule Builder, HTTP cache and Varnish, Messenger queues and
+  scheduled tasks, Elasticsearch/OpenSearch indexing, snippets and
+  translations, accessibility, and tests. Use when the task involves Shopware
+  code or a Shopware project: a plugin code review or security audit, a
+  migration or plugin update that did not run, cache invalidation, a payment
+  handler or webhook, a cart processor, a Twig override, an upgrade from 6.6 to
+  6.7, or checking behavior against Shopware core source.
+version: 0.11.0
 license: MIT
 ---
 
@@ -20,6 +27,21 @@ Do not limit reasoning, investigation depth, or solution breadth to these refere
 1. Apply the request and repository instructions (`AGENTS.md` or `CLAUDE.md`, when present). Identify the requested mode and scope; do not turn a review into edits or a targeted fix into an unsolicited full audit.
 2. Detect Shopware constraints from `composer.json`; confirm installed versions with package metadata or targeted lock-file queries when behavior matters. Default to 6.7 only when the project gives no version; apply 6.6 guidance when required. See [version targeting](references/02-version-targeting.md).
 3. Select the relevant topic below, then inspect its actual extension point and callers. Follow evidence into adjacent code, configuration, repositories, and sources as needed. For uncertain behavior, use the [source rules](references/01-source-hierarchy.md) and [documentation/source anchors](references/10-official-docs-map.md).
+
+## Always Apply
+
+These hold in every mode, whichever references are open:
+
+- Payment state, amount, currency, provider references, ownership, and recurring authority come from server-side records and a verified provider response, never from the browser or a return request. See [07 Payments](references/07-payments.md).
+- A payment, renewal, or provider timeout is an unknown outcome: reconcile before retrying or marking it failed. See [15 Recurring](references/15-subscriptions-and-recurring-payments.md).
+- Message handlers can run more than once and concurrently: make the effect idempotent with a durable claim. See [29 Messenger handlers](references/29-messenger-handlers.md).
+- Keep I/O out of cart processors: load in collectors, and never re-add line items another processor owns. See [18 Cart pipeline](references/18-cart-and-checkout-pipeline.md).
+- Never put customer-specific output under a shared cache key or in a cacheable response; login state is not customer identity. See [23 HTTP cache](references/23-cache-and-http-cache.md).
+- Keep `context.token` out of Twig, JavaScript, URLs, and logs; on Store API routes the token travels in the `sw-context-token` header. See [16 Cross-frontend contracts](references/16-headless-and-composable-frontends.md).
+- Code that runs only from a plugin lifecycle hook or migration reaches installed shops only when the plugin is updated, and version-gated update paths skip it without a version bump. Destructive migrations do not run in a normal install or update. See [26 Lifecycle](references/26-plugin-lifecycle-and-activation.md).
+- A login requirement is not an ownership check, and an Admin API action route without `_acl` has no route-level privilege check: trace the entity load to its owner or privilege check before judging it. See [22 Review protocol](references/22-code-review-protocol.md).
+- Never edit `vendor/`; patch through Composer. Detect workers, Redis, reverse proxy, and search from project configuration before assuming them. See [25 Dependency tooling](references/25-patching-and-dependency-tooling.md) and [11 Operations](references/11-quality-and-operations.md).
+- Name a class, method, route, block, config key, or flag only after finding it in the target version's source, and check `@internal`, `@deprecated`, and the version it first appears in. See [01 Source rules](references/01-source-hierarchy.md).
 
 ## Select Mode
 
@@ -44,7 +66,7 @@ Read the smallest relevant set first. Combine rows when the flow crosses boundar
 | Subscription, renewal, saved-method change | [15 Recurring](references/15-subscriptions-and-recurring-payments.md) | [07 Payments](references/07-payments.md), [13 Commerce context](references/13-context-and-commerce.md) |
 | Cart, checkout, line item, delivery, promotion | [18 Cart pipeline](references/18-cart-and-checkout-pipeline.md) | [13 Commerce context](references/13-context-and-commerce.md), [24 External cart data](references/24-external-api-caching-in-cart.md) |
 | Cache, Varnish, reverse proxy, invalidation | [23 HTTP cache](references/23-cache-and-http-cache.md) | [04 Backend](references/04-plugin-backend.md), [05 Storefront](references/05-storefront-and-themes.md), [11 Operations](references/11-quality-and-operations.md) |
-| Queue, Messenger, RabbitMQ, worker, async | [04 Backend](references/04-plugin-backend.md), [11 Operations](references/11-quality-and-operations.md), [14 CLI/workers](references/14-cli-and-dev-tooling.md) | [18 Checkout](references/18-cart-and-checkout-pipeline.md), [20 Indexing](references/20-search-and-indexing.md) |
+| Queue, Messenger, RabbitMQ, worker, async, scheduled task | [29 Messenger handlers](references/29-messenger-handlers.md), [04 Backend](references/04-plugin-backend.md), [11 Operations](references/11-quality-and-operations.md) | [14 CLI/workers](references/14-cli-and-dev-tooling.md), [18 Checkout](references/18-cart-and-checkout-pipeline.md), [20 Indexing](references/20-search-and-indexing.md) |
 | Search, Elasticsearch/OpenSearch, indexer | [20 Search/indexing](references/20-search-and-indexing.md) | [11 Operations](references/11-quality-and-operations.md), [14 CLI/workers](references/14-cli-and-dev-tooling.md) |
 | Accessibility, WCAG, EAA/ADA, keyboard, focus, forms, modal, storefront audit | [05 Storefront](references/05-storefront-and-themes.md), [17 Accessibility](references/17-accessibility-and-template-best-practices.md), [10 Sources](references/10-official-docs-map.md) | [08 Review output](references/08-analysis-and-reviews.md) |
 | PHPUnit, fixture, integration, regression test | [19 Testing](references/19-testing-patterns.md) | Owning domain reference |

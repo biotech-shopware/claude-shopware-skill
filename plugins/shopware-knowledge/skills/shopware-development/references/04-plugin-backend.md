@@ -1,6 +1,6 @@
 # Plugin Backend
 
-Contents: [DAL/modeling](#dal-and-data-modeling), [migrations](#migrations-and-schema-safety), [APIs](#store-api-and-admin-api), [HTTP cache](#http-cache-and-reverse-proxy-safety), [Messenger implementation](messenger-handlers.md), [6.7 changes](#67-core-changes-that-affect-backend-code).
+Contents: [DAL/modeling](#dal-and-data-modeling), [migrations](#migrations-and-schema-safety), [APIs](#store-api-and-admin-api), [HTTP cache](#http-cache-and-reverse-proxy-safety), [Messenger implementation](29-messenger-handlers.md), [6.7 changes](#67-core-changes-that-affect-backend-code).
 
 ## Architecture
 
@@ -231,7 +231,7 @@ public function customerBadge(SalesChannelContext $context): JsonResponse
 
 ## Messenger and Handler Patterns
 
-Read [Messenger handlers](messenger-handlers.md) when implementing queues: transport routing, concurrent/durable idempotency, provider retry seams, the `DelayStamp` portability guard, scheduled-task constructors, message size, and `WEBHOOKS_REWORK`.
+Read [Messenger handlers](29-messenger-handlers.md) when implementing queues: transport routing, concurrent/durable idempotency, provider retry seams, the `DelayStamp` portability guard, scheduled-task constructors, message size, and `WEBHOOKS_REWORK`.
 
 ## External Integrations
 
@@ -269,15 +269,15 @@ Custom field names may no longer contain hyphens or dots — they are used direc
 
 ### `ScheduledTaskHandler` Requires `LoggerInterface`
 
-See [scheduled-task compatibility](messenger-handlers.md#scheduled-task-and-message-size-compatibility), including custom subclass constructor and DI changes.
+See [scheduled-task compatibility](29-messenger-handlers.md#scheduled-task-and-message-size-compatibility), including custom subclass constructor and DI changes.
 
 ### Messenger Message Size Limit
 
-The opt-in defaults and source are in [Messenger handlers](messenger-handlers.md#scheduled-task-and-message-size-compatibility).
+The opt-in defaults and source are in [Messenger handlers](29-messenger-handlers.md#scheduled-task-and-message-size-compatibility).
 
 ### Webhook Messenger Transport (`WEBHOOKS_REWORK`)
 
-See [webhook transport](messenger-handlers.md#webhook-messenger-transport-webhooks_rework) before changing consumers or rolling the flag back.
+See [webhook transport](29-messenger-handlers.md#webhook-messenger-transport-webhooks_rework) before changing consumers or rolling the flag back.
 
 ### `NavigationRoute` Cache Key Event
 
