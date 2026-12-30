@@ -31,16 +31,16 @@ Use these as default assumptions for 6.7 work:
 - Administration
   Use the official Vue 3, Pinia, and Vite migration docs when the task includes admin modernization. Treat these as explicit migrations, not incidental cleanup.
 - Translations
-  Shopware 6.7.3 introduced the country-independent snippet base layer. Use base files such as `messages.en.base.json` and `messages.de.base.json`, keep country-specific files as small overrides, preserve empty former country-specific files where backward compatibility needs them, and validate with `bin/console translation:lint-filenames` plus `bin/console translation:validate`.
+  Shopware 6.7.3 introduced the country-independent snippet base layer. Use base files such as `messages.en.base.json` and `messages.de.base.json`, keep country-specific files as small overrides, and validate with `bin/console translation:lint-filenames` (scans only `src/` unless `--all`, `--extensions=<Name>` or `--dir=<path>` is given) plus `bin/console translation:validate`. Old country-specific names keep working; if you rename a base file, update `snippet_set.base_file` too.
 - Caching
-  Follow the current cache and HTTP cache docs. Do not depend on legacy assumptions like "logged-in users always disable cache." Delayed cache invalidation is on by default in 6.7 with 5-minute batching. The `CACHE_REWORK` feature flag is a **separate, opt-in, experimental** change (`default: false` through 6.7.13) that becomes the default in 6.8 — do not assume Store-API HTTP caching or rule-filtered `sw-cache-hash` are live. See `23-cache-and-http-cache.md`.
+  Follow the current cache and HTTP cache docs. By default 6.7 still bypasses the HTTP cache for logged-in customers and filled carts (`shopware.cache.invalidation.http_cache: ['logged-in', 'cart-filled']`). That is configurable and ends with `CACHE_REWORK`, `PERFORMANCE_TWEAKS` or 6.8, so keep extensions correct when those pages are cached. Delayed cache invalidation is on by default in 6.7 with 5-minute batching. The `CACHE_REWORK` feature flag is a **separate, opt-in, experimental** change (since 6.7.5, `default: false` in 6.7) that becomes the default in 6.8 — do not assume Store-API HTTP caching or rule-filtered `sw-cache-hash` are live. See `23-cache-and-http-cache.md`.
 
 ## Runtime Version Matrix (6.7 series)
 
-- PHP: **8.2 is the floor**. `shopware/core` declares `~8.2.0 || ~8.3.0 || ~8.4.0 || ~8.5.0` through 6.7.13; 8.5 support was added in 6.7.6. Because 8.2 is the minimum, target 8.2-compatible syntax unless the project pins higher.
+- PHP: **8.2 is the floor**. `shopware/core` declares `~8.2.0 || ~8.3.0 || ~8.4.0`, plus `|| ~8.5.0` since 6.7.6. Because 8.2 is the minimum, target 8.2-compatible syntax unless the project pins higher.
 - Symfony: 7.3 baseline from 6.7.2, upgraded to 7.4 from 6.7.7.
-- Redis: `php-redis` v6.1+ required from 6.7.7. Redis 7.0+ recommended for cluster/multi-node.
-- MySQL/MariaDB: unchanged; `group_concat_max_len >= 320000`, no `ONLY_FULL_GROUP_BY`.
+- Redis: `php-redis` v6.1+ required from 6.7.7. Redis server 7.0 is the minimum since 6.6.0.0.
+- MySQL/MariaDB: MySQL 8.0.22+ (8.0.17 before 6.7.2.0) or MariaDB 10.11+. Core sets `group_concat_max_len` to at least 320000 and removes `ONLY_FULL_GROUP_BY` per connection.
 
 Source: release notes 6.7.2, 6.7.6, 6.7.7.
 
@@ -52,9 +52,9 @@ For a 6.7 project migrating from the Language Pack to core translation managemen
 bin/console translation:install --locales it-IT,fr-FR
 ```
 
-- Activate every needed language under Settings → Languages before install; inactive languages are ignored.
+- Installing creates missing languages as active unless `--skip-activation` is set. An existing inactive language stays inactive; activate it under Settings → Languages.
 - Repoint sales-channel domains from `LanguagePack en-US` snippet sets to `BASE en-US`; Language Pack ≥5.37.1 does this automatically.
-- If FK constraint errors appear during removal, upgrade to Shopware ≥6.7.7.0 and Language Pack ≥5.37.1 first.
+- Before removing the Language Pack, upgrade to Shopware ≥6.7.7.0 and Language Pack ≥5.37.1. Since 6.7.7.0 `translation:install` always creates the `BASE <locale>` snippet set, even if another set has the same ISO, so domains can be repointed before removal.
 
 Source: developer.shopware.com/docs/guides/upgrades-migrations/language-pack-migration.html.
 
@@ -63,7 +63,7 @@ Source: developer.shopware.com/docs/guides/upgrades-migrations/language-pack-mig
 When the project targets 6.6:
 
 - Open the archived docs under `/docs/v6.6/` before relying on a 6.7-only pattern.
-- Keep admin migrations explicit. Do not force Pinia or Vite unless the project is already migrating.
+- Keep admin migrations explicit. Do not force Pinia unless the project is already migrating. Do not use Vite for 6.6 plugins: the experimental `ADMIN_VITE` flag does not support them.
 - Treat 6.7 translation-layer improvements as optional, not assumed.
 - Re-check payment handler contracts and extension points against 6.6 docs before applying 6.7 examples.
 
@@ -107,8 +107,8 @@ Good: Keep the feature fix version-neutral unless the task is explicitly the adm
 ```
 
 ```text
-Bad: On 6.7.3+, keep duplicating every language file as messages.en-GB.json and messages.de-DE.json without base files.
-Good: Move shared translations into messages.en.base.json or messages.de.base.json and keep country-specific files only as overrides where needed.
+Bad: On 6.7.3+, duplicate every key in storefront.en-GB.json and storefront.en-US.json.
+Good: Keep shared keys in storefront.en.json (administration: en.json) and only the differences in country-specific files.
 ```
 
 ```text
@@ -123,7 +123,7 @@ Good: Verify the exact 6.6 payment-handler contract first, then isolate any vers
 - **`shopware/conflicts` blocks known-bad combinations.** When Composer refuses an update because of a conflict declared there, constrain the conflicting package below the listed version (for example a `twig/twig` upper bound). Don't remove `shopware/conflicts`.
 - **Core may now ship what a plugin built.** Check release notes for overlaps and migrate data to the core field instead of keeping two:
   - `order.internalComment` (6.7.0.0) replaces custom "internal comment" order custom fields. Move existing values with a migration and update templates and PDFs that print it; escape it (`|nl2br` on escaped text, not `|raw`).
-  - The EU legal guarantee notice (GARAN label: `Content/LegalGuaranteeNotice`, `store-api/legal-guarantee-notice`) arrived in 6.7.14.0 and was backported to 6.6.10.25.
+  - The EU legal guarantee notice (`Content/LegalGuaranteeNotice`, `/store-api/legal-guarantee-notice`) and the separate per-product GARAN label (`product.guaranteeMonths`, `/store-api/product/{productId}/garan-label`) arrived in 6.7.14.0 and were backported to 6.6.10.24.
 
 ## Replacement Strategy
 

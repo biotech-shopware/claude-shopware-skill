@@ -24,7 +24,7 @@ If any of those answers are unclear, keep exploring before recommending fixes.
 
 ## Recurring Order Correctness
 
-- Recalculate renewal totals from the active sales-channel context. Do not blindly reuse the original order transaction amount when shipping, discounts, quantities, payment method, or currency may have changed.
+- Recalculate renewal totals from the active sales-channel context. Do not blindly reuse the original order transaction amount when shipping, discounts, quantities, payment method, or currency may have changed. Recalculate when creating the renewal order; `recurring()` receives no `SalesChannelContext`, so charge the amount of the order transaction it is given.
 - Do not advance `nextSchedule` before the renewal is allowed and the new order or transaction is actually created.
 - Make retries and duplicate task runs idempotent with persisted operation state or other durable uniqueness.
 - If renewal creation can partially fail, explain exactly which fields move first and how the code avoids skipping a cycle or creating duplicate orders.
@@ -42,7 +42,7 @@ Example patterns:
 
 ```php
 // Bad: storefront mutation by raw subscription UUID
-$subscription = $this->subscriptionRepository->search(new Criteria([$subscriptionId]), $context)->first();
+$subscription = $this->subscriptionRepository->search(new Criteria([$subscriptionId]), $context)->getEntities()->first();
 $subscription->setPaymentMethodId($newPaymentMethodId);
 ```
 
@@ -51,6 +51,8 @@ $subscription->setPaymentMethodId($newPaymentMethodId);
 // Precondition: the route requires an authenticated customer.
 $criteria = new Criteria();
 $criteria->addFilter(new EqualsFilter('id', $subscriptionId));
+// Field path depends on the installed subscription plugin. In Shopware Commercial the customer ID
+// appears to live on a related `subscription_customer` entity; confirm the path in its definition.
 $criteria->addFilter(new EqualsFilter('customerId', $salesChannelContext->getCustomerId()));
 $criteria->addFilter(new EqualsFilter('salesChannelId', $salesChannelContext->getSalesChannelId()));
 ```
@@ -67,7 +69,7 @@ Persist through the repository/service, not by mutating a hydrated entity alone;
 ## Data Exposure and Snapshot Retention
 
 - Treat `convertedOrder`, cart snapshots, and custom-field blobs as review surfaces. Check whether they duplicate payment metadata, tokens, addresses, or line-item data more broadly than needed.
-- Review `ApiAware` on large or sensitive fields carefully. A broad snapshot field should not become storefront or Admin API output by accident.
+- Review `ApiAware` on large or sensitive fields carefully. A broad snapshot field should not become storefront or Admin API output by accident. Every DAL field is Admin API aware by default, even without an explicit flag; call `->removeFlag(ApiAware::class)` to hide it. `new ApiAware()` without arguments also exposes it to the Store API.
 - If the code logs provider responses, webhook bodies, or subscription snapshots, reduce the log shape to identifiers and redacted metadata.
 
 ## Multi-Plugin Triangulation
@@ -95,11 +97,15 @@ Minimum questions to answer in a review:
 
 ### `AbstractPaymentHandler::recurring()` And `supports()`
 
-The single 6.7 payment handler exposes `recurring()` for the renewal charge and `supports()` to gate whether recurring is available for a given transaction. `RecurringPaymentHandlerInterface` was **removed in 6.7.0.0** — code referencing it will not load. Migrate to `AbstractPaymentHandler` with a `supports()` capability check.
+The single 6.7 payment handler exposes `recurring()` for the renewal charge and `supports(PaymentHandlerType::RECURRING, $paymentMethodId, $context)` to gate whether recurring is available for a payment method. `supports()` receives no transaction, so check transaction-specific conditions in `recurring()`. `RecurringPaymentHandlerInterface` was **removed in 6.7.0.0** — a class implementing it fails to load, and a leftover `instanceof` check silently returns false. Migrate to `AbstractPaymentHandler` with a `supports()` capability check.
+
+`PaymentRecurringProcessor::processRecurring($orderId, $context)` picks the order's newest transaction in the initial (`open`) state and throws `PaymentException::invalidOrder` if there is none. On any exception from there on, including one thrown for a timeout with unknown provider outcome, it sets the transaction to failed and rethrows; a retry needs a new or reopened transaction, so reconcile with the provider first.
+
+Core's `PaymentTransactionStructFactory` never fills recurring data: `isRecurring()` is false and `getRecurring()` is null unless the installed subscription plugin (or your code) decorates the factory. Handle null in `recurring()`.
 
 Full contract in `07-payments.md`.
 
-Source: release notes 6.7.0.
+Source: `UPGRADE-6.7.md`, section "Payment: Reworked payment handlers".
 
 ## Middleware Retry Loops Cause Duplicate Renewals
 

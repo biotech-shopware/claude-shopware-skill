@@ -14,19 +14,20 @@ Pick the narrowest test that still proves the behavior:
 ## Core Shopware Test Traits
 
 - Use `IntegrationTestBehaviour` when the code needs the kernel, container, and DB transaction isolation.
-- Use `SalesChannelApiTestBehaviour` when the behavior is best proven through Store API routes.
-- Use `KernelTestBehaviour` for service or command tests that do not need database-heavy setup.
+- Use `SalesChannelApiTestBehaviour` when the behavior is best proven through Store API routes. Combine it with `IntegrationTestBehaviour`, which supplies the kernel, container, and rollback it lacks.
+- Use `KernelTestBehaviour` for service or command tests that do not write to the database; it opens no transaction.
 - Keep test bootstrap behavior aligned with Shopware's plugin test bootstrap patterns instead of ad hoc kernel boot code.
 
 Example patterns:
 
 ```php
-// Bad: plain PHPUnit test with manual container boot and persistent shared fixtures
+// Bad: plain PHPUnit test with manual kernel boot and no transaction rollback
 final class ProductServiceTest extends TestCase
 {
     protected function setUp(): void
     {
-        $this->kernel = new Kernel('test', true);
+        $classLoader = require __DIR__ . '/../vendor/autoload.php';
+        $this->kernel = KernelFactory::create('test', true, $classLoader);
         $this->kernel->boot();
     }
 }
@@ -69,7 +70,7 @@ final class ProductServiceTest extends TestCase
 - Build only the data the test needs.
 - Keep reusable product, customer, and order builders small and explicit.
 - Avoid global shared fixtures that make tests order-dependent or hard to reason about.
-- Use transaction rollback from the Shopware test traits instead of hand-written cleanup where possible.
+- Use transaction rollback from the Shopware test traits instead of hand-written cleanup where possible. Rollback does not undo DDL, which MySQL commits implicitly: revert schema changes by hand in migration tests.
 
 ## Repository Mocks
 
@@ -110,7 +111,7 @@ When a diff touches any of these, state which of them have regression tests:
 - price, tax, or shipping resolution
 - ownership and ACL checks
 - migrations and schema changes
-- plugin lifecycle hooks that need a version bump to run (see `26-plugin-lifecycle-and-activation.md`)
+- plugin `update()` / `postUpdate()` hooks, which `plugin:update:all` skips without a pending upgrade version (see `26-plugin-lifecycle-and-activation.md`)
 
 Report the identifiable unprotected failure mode and the missing regression check. Test count alone does not establish a defect or P1 severity; separate coverage observations and unexecuted runtime checks from confirmed code failures.
 

@@ -31,7 +31,7 @@ public function process(CartDataCollection $data, Cart $original, Cart $toCalcul
         $product = $this->productRepository->search(
             new Criteria([$lineItem->getReferencedId()]),
             $context->getContext()
-        )->first();
+        )->getEntities()->first();
 
         $lineItem->setLabel($product?->getName() ?? $lineItem->getLabel());
     }

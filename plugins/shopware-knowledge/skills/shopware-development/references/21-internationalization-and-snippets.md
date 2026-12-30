@@ -26,7 +26,7 @@ Good: use proper translation associations and read them in the correct language-
 - Validate filename and directory conventions when shipping the extension.
 - When a translation key changes, update the code and snippet files together.
 - **Database snippets win over files.** `SnippetService` merges snippets edited in the admin (Settings > Snippets, `snippet` table) over the file snippets with `array_replace_recursive`. When a changed file value doesn't show, check the `snippet` table for an override of that key in the active snippet set.
-- **Regional locale fallback is verified in v6.7.15.1.** For `nl-BE`, `SnippetFileCollection::getSnippetFilesWithLocaleFallback()` loads `nl-NL` files first, then `nl-BE` files on top (the canonical locale is `<lang>-<LANG>`, except `en` → `en-GB`). Thus `nl-NL` files can cover missing `nl-BE` keys in that loader. Bare-language files load through the separate fallback-locale mechanism. Check the exact older target's loader rather than assuming a 6.7.10 minimum; where canonical fallback is absent, ship the regional file or a supported country-agnostic base layer (6.7.3+).
+- **Regional locale fallback is storefront-only and exists since 6.7.10.** For `nl-BE`, `SnippetFileCollection::getSnippetFilesWithLocaleFallback()` loads `nl-NL` files first, then `nl-BE` files on top (the canonical locale is `<lang>-<LANG>`, except `en` → `en-GB`). Thus `nl-NL` files can cover missing `nl-BE` keys in that loader. Bare-language files load through the separate fallback-locale mechanism. Before 6.7.10, ship the regional file or a country-agnostic base file (6.7.3+). The administration merges only `<lang>` and the exact locale, so an admin `nl-NL.json` does not cover `nl-BE`.
 
 ## Entity Translations
 
@@ -34,11 +34,11 @@ Good: use proper translation associations and read them in the correct language-
 - Keep fallback behavior explicit when the current language lacks a value.
 - Do not load or persist translated state with the wrong context and then assume storefront rendering will fix it.
 - **A custom entity needs a system-language translation row.** Translated fields are read starting from the system-language row; a value stored only in another language is not returned. See `04-plugin-backend.md` → "Custom Translations Need A System-Language Row".
-- **Custom fields can be per language.** On entities whose `customFields` is a `TranslatedField` (for example `promotion`, `product`, `category`, `cms_page`), a custom field saved in one admin content language is not set in another. For a behavioural flag (not text), decide how to read it: from the system language only, or "set in any language". Then make the admin show that rule.
+- **Custom fields can be per language.** On entities whose `customFields` is a `TranslatedField` (for example `promotion`, `product`, `category`, `cms_page`), the raw `customFields` property holds only the current language's values. `translated.customFields` merges the language chain per key, so system- and parent-language values are inherited, but a value saved only in an unrelated language is not. For a behavioural flag (not text), decide how to read it: from the system language only, or "set in any language". Then make the admin show that rule.
 
 ## Validation and Release Checks
 
-- For 6.7.3+ base-layer work, check filename conventions with `bin/console translation:lint-filenames` and use `bin/console translation:validate` where available. The upgrade guide records the rename from `snippets:validate` under 6.7.3. Confirm available commands on an older shop before prescribing them; do not infer a 6.7.11 minimum for the rename.
+- For 6.7.3+ base-layer work, check filename conventions with `bin/console translation:lint-filenames` (scans only `src/` unless `--all`, `--extensions=<Name>` or `--dir=<path>` is given) and use `bin/console translation:validate` where available. The upgrade guide records the rename from `snippets:validate` under 6.7.3. Confirm available commands on an older shop before prescribing them; do not infer a 6.7.11 minimum for the rename.
 - Check storefront and admin snippet resolution separately when both surfaces changed.
 - If the plugin supports 6.6 and 6.7, verify the filename strategy before bulk-renaming snippet files.
 
@@ -51,7 +51,7 @@ Core snippet files renamed for the country-agnostic base layer:
 
 Resolution is layered, not a universal locale-first list. In v6.7.15.1 `SnippetService::getStorefrontSnippets()` merges from lowest to highest precedence:
 
-1. Configured fallback-locale files, when provided (including the country-agnostic layer where configured).
+1. Files for the `$fallbackLocale` argument. `Translator` passes the locale of each catalogue in its fallback chain, so bare-language files (`en`) enter through that language's catalogue without configuration.
 2. The translator's default `messages` catalogue.
 3. Files for the active snippet-set locale. Within a regional lookup, canonical-locale files load before requested-locale files (`en-GB` before `en-US`, for example); bare-language files are handled separately by the fallback-locale mechanism.
 4. Database overrides for the active snippet set.
@@ -96,11 +96,11 @@ sw-theme.<technicalName>.<tabName>.<blockName>.<sectionName>.<fieldName>.label
 sw-theme.<technicalName>.<tabName>.<blockName>.<sectionName>.<fieldName>.helpText
 ```
 
-- API `label` / `helpText` deprecated → `labelSnippetKey` / `helpTextSnippetKey`.
-- `ThemeService::getThemeConfiguration()` deprecated → `ThemeConfigurationService::getPlainThemeConfiguration()`.
+- API `label` / `helpText` deprecated → `labelSnippetKey` / `helpTextSnippetKey` (`structured-fields` response only; values omit the `sw-theme.<technicalName>.` prefix).
+- `ThemeService::getThemeConfiguration()` deprecated → `ThemeService::getPlainThemeConfiguration()`; `getThemeConfigurationStructuredFields()` → `ThemeService::getThemeConfigurationFieldStructure()`. The upgrade guide names a non-existent `ThemeConfigurationService`.
 
 Full theme details in `17-accessibility-and-template-best-practices.md`.
 
-Use kebab-case `technicalName` and `default` for unnamed tabs/blocks/sections. The 6.8 requirement is the documented migration contract, not verification of a later deployment.
+Use the theme's `technicalName` verbatim (core uses `sw-theme.Storefront...`); the 6.7 upgrade guide says kebab-case, but the code does not convert it. Use `default` for unnamed tabs/blocks/sections. The 6.8 requirement is the documented migration contract, not verification of a later deployment.
 
 Source: [v6.7.15.1 theme translation migration](https://github.com/shopware/shopware/blob/v6.7.15.1/UPGRADE-6.7.md#translation-labels-and-helptexts-for-themes).

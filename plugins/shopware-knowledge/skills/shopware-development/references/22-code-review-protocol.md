@@ -12,7 +12,7 @@ Index: baseline, coverage, enumeration, sibling comparison, challenge, prior fin
 ## Coverage
 
 1. Map entry points, mutations, authority, ownership, persistence, state transitions, caches, queues, frontend contracts, and error/retry paths that apply.
-2. Read the relevant code rather than treating a checklist as the scan boundary. Enumerate repeated security-sensitive call sites and compare sibling implementations.
+2. Read the relevant code rather than treating a checklist as the scan boundary. Enumerate repeated security-sensitive call sites and compare sibling implementations. Follow the call to the service that loads the entity before reporting a missing ownership check.
 3. Challenge candidate findings against actual inputs, guards, intentional limitations, and clean controls. Verify prior findings before reporting them again.
 
 These are coverage checks, not three mandatory full-codebase passes. Repeat an independent challenge or focused pass when risk, uncertainty, or the request warrants it.
@@ -28,7 +28,7 @@ one parameterized query does not clear a sibling that interpolates input.
 
 ## Compare Siblings
 
-Compare similar methods, routes, processors, or handlers for version/language scoping, visibility, parameter binding, transactions, and error handling. A difference is a lead to investigate, not automatically a defect: it may represent an intentional contract difference.
+Compare similar methods, routes, processors, or handlers for version/language scoping, visibility, parameter binding, transactions, and error handling. A difference is a lead to investigate, not automatically a defect: it may represent an intentional contract difference. A login requirement on a route is not an ownership check. Using `SalesChannelRepository` alone does not prove visibility scoping: it adds sales channel criteria only for definitions implementing `SalesChannelDefinitionInterface`.
 
 ## Challenge Findings
 

@@ -21,7 +21,7 @@ Before naming or extending a Shopware core class, service id, route, Twig templa
 
 1. Resolve the target version from project files first; if unknown, state a 6.7 assumption and verify the matching stable patch before relying on patch-specific behavior. Do not substitute a later major/minor release.
 2. Open the matching Shopware core tag on `github.com/shopware/shopware` or installed `vendor/shopware/*` source; use `trunk` only for explicitly unreleased work.
-3. Verify the exact symbol/path exists and inspect the surrounding owner pattern before implementing.
+3. Verify the exact symbol/path exists and inspect the surrounding owner pattern before implementing. Check `@internal`, `@final`, `@deprecated`, and `@experimental` markers before extending it; existing is not the same as supported for extension.
 4. If docs, ADRs, beta notes, generated examples, or memory conflict with the matching core source, the matching core source wins.
 5. For Twig and Administration work, inspect the actual current template/component and block names before choosing an override target.
 6. If the symbol cannot be verified, state the verification gap and avoid hard-coding guessed names.
@@ -54,10 +54,11 @@ Keep each concern in one place:
 - Review enumeration, sibling comparison, and prior-finding validation belong in `22-code-review-protocol.md`; severity and output belong in `08`.
 - HTTP cache, delayed invalidation, `CACHE_REWORK`, `sw-cache-hash`, and Varnish/Fastly integration belong in `23-cache-and-http-cache.md`.
 - External-API caching inside cart calculation (tax, shipping, personalization) belongs in `24-external-api-caching-in-cart.md`.
-- Composer patches, PHPStan/PHPCS pinning, shopware-rector, Frosh Tools, and DB-dump tooling belong in `25-patching-and-dependency-tooling.md`.
+- Composer patches, PHPStan/PHP-CS-Fixer pinning, shopware-rector, Frosh Tools, and DB-dump tooling belong in `25-patching-and-dependency-tooling.md`.
 - Plugin lifecycle methods, version-bump requirements, activation ordering, and `updateDestructive` semantics belong in `26-plugin-lifecycle-and-activation.md`.
 - CMS slot configuration, resolvers, and administration previews belong in `27-cms-elements-and-blocks.md`.
 - Detected local environment operations and dump safety belong in `28-local-dev-environment.md`.
+- Messenger routing, handler idempotency, message size limits, and the webhook transport belong in `messenger-handlers.md`.
 
 Do not repeat the same rule in multiple files unless the split would otherwise hide a critical safety boundary. Use short cross-references instead.
 
@@ -71,7 +72,7 @@ Use these examples to decide where a new learning belongs:
 | collector versus processor responsibilities | `18-cart-and-checkout-pipeline.md` | short cross-reference from `04` or `07` |
 | Store API functional test with `SalesChannelApiTestBehaviour` | `19-testing-patterns.md` | short cross-reference from `11` |
 | extending Elasticsearch product mapping and fetch logic together | `20-search-and-indexing.md` | short cross-reference from `04` |
-| `messages.en.base.json` and admin/storefront snippet ownership | `21-internationalization-and-snippets.md` | short cross-reference from `05` or `06` |
+| storefront `messages.en.base.json` versus administration `en.json` snippet files (`en-GB` instead of `en` before 6.7.3) | `21-internationalization-and-snippets.md` | short cross-reference from `05` or `06` |
 | detailed PR template or findings template | `03-implementation-workflow.md` or `08-analysis-and-reviews.md` | no duplicate second owner |
 
 Apply repo-local `AGENTS.md` or `CLAUDE.md` guidance only when the repo already uses it or the user explicitly asks for it.

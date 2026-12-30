@@ -106,7 +106,7 @@ External HTTP-cache plugins hook the Shopware cache-tag system.
 - WebScale and similar plugins, and core's Fastly gateway, clear tags to their proxy — they do not clear Varnish directly.
 - Never confuse `shopware.deployment.cluster_setup` with HTTP cache. It is a multi-node deployment flag (no filesystem cache deletion, no plugin Composer changes, no update through the Administration), not a cache layer.
 - With `shopware.http_cache.reverse_proxy.enabled: true` the built-in HTTP cache is bypassed and Shopware only tags responses and purges the proxy. Both layers cache only when an external cache sits in front without that setting; tag invalidation must then reach both.
-- Nitro (Nuxt), Varnish/Fastly at the edge, and Shopware's own Symfony cache are three separate cache layers when a headless storefront sits in front. Invalidating one does not invalidate the others.
+- Nitro (Nuxt), Varnish/Fastly at the edge, and Shopware's own Symfony cache are three separate cache layers when a headless storefront sits in front. Shopware purges the edge cache only when `shopware.http_cache.reverse_proxy` is enabled and configured for that proxy, and never purges the frontend cache.
 
 ## Invalidation Cost Is Real
 

@@ -9,7 +9,7 @@ Index: config, Flow Builder, CMS, import/export, media, rules, line items, mail,
 - Validate and normalize config values before use; do not pipe raw config values directly into clients.
 - Keep shop-specific secrets in Shopware configuration, not hardcoded constants or generic environment variables meant for one global value.
 - API URL, timeout, debug mode, and feature flags belong in plugin configuration with a typed service, not in `private const` values scattered across services.
-- When writing custom fields programmatically, merge with the existing custom field array instead of replacing unrelated keys.
+- When writing custom fields through the DAL, send only the keys you own: on an existing row the write patches `customFields` per top-level key (`JSON_SET`). Do not read, merge, and rewrite the whole array; that puts stale values over concurrent changes. `[]` or `null` clears every custom field. Merge manually only when raw SQL replaces the column.
 
 ## Flow Builder
 
@@ -34,7 +34,7 @@ Deep reference: `27-cms-elements-and-blocks.md` (slot config storage, override m
 - Prefer Shopware import/export profiles, field mappings, and serializers over raw CSV loops.
 - Chunk large imports and track progress or logs for resumability.
 - Keep mapping rules explicit for nested fields, translations, media, and custom fields.
-- Add custom serializers or converters when external data formats need normalization instead of baking conversion logic into controllers or commands.
+- Add custom entity or field serializers (tags `shopware.import_export.entity_serializer`, `shopware.import_export.field_serializer`) or import/export event subscribers when external data formats need normalization instead of baking conversion logic into controllers or commands.
 - A product sync profile should map `price.DEFAULT.gross`, tax, media, and custom fields instead of manually parsing rows into repository writes.
 
 ## Media Handling
@@ -42,7 +42,7 @@ Deep reference: `27-cms-elements-and-blocks.md` (slot config storage, override m
 - Use Shopware media services, file savers, folders, and associations rather than writing directly into public media paths.
 - Validate remote sources before downloading them and treat URL-based imports as SSRF-sensitive.
 - Keep folder configuration and thumbnail behavior explicit.
-- Upload a remote image through `MediaService` or `FileSaver`, create the media entity first, then associate the media ID to products or CMS content.
+- Upload a remote image through `MediaService` or `FileSaver`, create the media entity first, then associate the media ID to products or CMS content. Neither class downloads a URL: fetch it with `FileFetcher::fetchFromURL()` (since 6.7.1; earlier `fetchFileFromURL(Request ...)`), which applies core URL validation. `MediaService` save methods create media as private by default; pass `private: false` for public images.
 - Clean up temporary files after uploads, imports, and remote downloads.
 
 ## Rule Builder Conditions
@@ -56,7 +56,7 @@ Deep reference: `27-cms-elements-and-blocks.md` (slot config storage, override m
 
 - Use a dedicated line item type for plugin-specific discounts, credits, fees, or bundle markers.
 - Do not identify your business logic by translated labels or by reusing a generic line item type such as `credit`.
-- Store credit should be a dedicated `store_credit` line item with explicit payload or extensions, not a generic credit item guessed by label text like "Store credit discount".
+- Store credit should be a dedicated `store_credit` line item with explicit payload or extensions, not a generic credit item guessed by label text like "Store credit discount". Order conversion persists the payload but not custom line item extensions, so put markers the order needs in the payload.
 
 ## Mail and Notification Patterns
 
@@ -90,7 +90,7 @@ Good: use Shopware property groups, product streams, or a dedicated custom entit
 
 ### Custom Fields In XML (Not Manifest Inline)
 
-From 6.7.13, inline `<custom-fields>` in `manifest.xml` is deprecated. Move to `Resources/config/custom-fields.xml`.
+From 6.7.13, inline `<custom-fields>` in `manifest.xml` is deprecated. Move to `Resources/config/custom-fields.xml`. Plugins and apps read that file only since 6.7.13.0; earlier versions ignore it without an error, so a plugin supporting them must create its fields in lifecycle code.
 
 The file is XSD-validated at install/update, so a malformed one throws rather than degrading quietly. On a field, `name` is a required **attribute**. The custom-field **set** requires `name`, `label`, `related-entities`, and `fields` elements; do not put `related-entities` inside an individual field.
 
@@ -113,15 +113,15 @@ The file is XSD-validated at install/update, so a malformed one throws rather th
 </custom-fields>
 ```
 
-`includeInSearch` has always defaulted to `false`. 6.7.13 did not change that default — it added a way to declare it in XML rather than only through the Admin UI or Admin API. Existing extensions are unaffected.
+`includeInSearch` exists since 6.7.7.0 and defaults to `false`; that release made custom fields non-searchable by default. 6.7.13 did not change that default — it added a way to declare it in XML rather than only through the Admin UI or Admin API, which leaves existing extensions unaffected.
 
-From **6.7.7** the `Immutable` DAL flag protects `custom_field.name`, `custom_field.type`, and `custom_field_set.name`. Do not attempt to update fields marked immutable.
+From **6.7.7** the `Immutable` DAL flag protects `custom_field.name`, `custom_field.type`, `custom_field_set.name`, and `product.type`. Do not attempt to update fields marked immutable.
 
 Source: `System/CustomField/Schema/custom-fields-1.0.xsd`; `CustomFieldSet::REQUIRED_FIELDS`; release notes 6.7.7 (Immutable) and 6.7.13 (declarative XML).
 
 ### Cookie Provider Replaced By Event
 
-On 6.7.3+, `CookieProviderInterface` is deprecated. Register cookies via listener on `\Shopware\Core\Content\Cookie\Event\CookieGroupCollectEvent` using `CookieEntry` / `CookieGroup` structs. The Store-API route is `/store-api/cookie-groups` (`\Shopware\Core\Content\Cookie\SalesChannel\CookieRoute`). For a 6.6 target, verify that exact release's provider API rather than copying this event unconditionally.
+On 6.7.3+, `CookieProviderInterface` is deprecated. Register cookies via listener on `\Shopware\Core\Content\Cookie\Event\CookieGroupCollectEvent` using `CookieEntry` / `CookieGroup` structs. The Store-API route is `/store-api/cookie-groups` (`\Shopware\Core\Content\Cookie\SalesChannel\CookieRoute`, `@experimental` until 6.8). For a 6.6 target, verify that exact release's provider API rather than copying this event unconditionally.
 
 ```php
 <?php declare(strict_types=1);
@@ -170,4 +170,4 @@ Source: [v6.7.15.1 CookieGroupCollectEvent](https://github.com/shopware/shopware
 - `CustomerBirthdayRule` no longer throws on null.
 - Deprecated admin components: `sw-condition-line-item-in-category`, `sw-condition-line-item-purchase-price`, `sw-condition-is-net-select`. Use `sw-condition-generic`.
 
-Source: UPGRADE-6.7.md §6.7.7.0, §6.7.12.0, §6.7.13.0.
+Source: RELEASE_INFO-6.7.md §6.7.7.0 (product type); UPGRADE-6.7.md §6.7.12.0, §6.7.13.0.

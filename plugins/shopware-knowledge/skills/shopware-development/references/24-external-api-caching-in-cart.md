@@ -4,7 +4,9 @@ Contents: [scope](#cache-contract), [keys](#cache-key-components), [freshness](#
 
 ## Why This Is A Correctness Boundary
 
-Shopware cart flows can recalculate repeatedly. Invocation counts depend on the calling flow and extensions; a collector is not guaranteed to run once per HTTP request. Reuse eligible read-only quote data within `CartDataCollection` when its inputs are unchanged, and consider cross-request caching when provider validity and the business freshness contract allow it.
+Shopware cart flows can recalculate repeatedly. Invocation counts depend on the calling flow and extensions; a collector is not guaranteed to run once per HTTP request. Reuse eligible read-only quote data within `CartDataCollection` when its inputs are unchanged, and consider cross-request caching when provider validity and the business freshness contract allow it. Core never persists `CartDataCollection` and resets it when the tax state changes.
+
+For external tax, prefer a tax provider (`shopware.tax.provider`): core calls it on cart loads with `taxed` set (e.g., the Storefront confirm page) and at order placement, not on each recalculation.
 
 Repeated lookups can add latency or yield inconsistent intermediate values. Conversely, caching without complete inputs or adequate freshness can return the wrong tax, shipping, or price. Keep processors deterministic over prepared collector data; do not hide charging, reservation, or reporting side effects in cart calculation.
 
@@ -42,7 +44,7 @@ First prefer automatic scoped invalidation on provider-account/config changes an
 - `DELETE /api/_action/<plugin>/cache` — full cache invalidation for the plugin.
 - `DELETE /api/_action/<plugin>/cache/{customerId}` — per-customer invalidation.
 
-Guard such actions with Admin API authentication and `_acl` for a plugin-owned permission (e.g., `plugin.<name>.cache_clear`). Do not expose administrative cache clearing through public cart routes. Use namespaced pools/tags or versioned keys so a provider purge does not flush unrelated shop data.
+Guard such actions with Admin API authentication and `_acl` for a plugin-owned permission (e.g., `plugin.<name>.cache_clear`). Do not expose administrative cache clearing through public cart routes. Use namespaced pools/tags or versioned keys so a provider purge does not flush unrelated shop data. In 6.7, `CacheInvalidator::invalidate($tags)` is delayed by default and covers only `cache.object` and `cache.http`; pass `force: true` for correctness-critical invalidation, or invalidate the plugin's own pool directly.
 
 Optional UI actions when they solve a support workflow:
 
@@ -57,13 +59,13 @@ Follow the provider's quote/commit contract at final order submission; do not in
 2. Check expiry, provider quote/reference validity, and any required current eligibility validation. Refresh only when that contract requires it, with bounded I/O and no duplicated side effects.
 3. If authoritative totals or availability change, recalculate and require the appropriate customer confirmation/error before order persistence. If validity cannot be established, use an explicitly approved fallback or block submission; do not silently accept stale totals.
 
-This closes the "cart cached at 5pm, order placed at 8am, tax-exemption changed overnight" case.
+This closes the "quote cached at 5pm, order placed at 8am, tax-exemption changed overnight" case. Core recalculates the cart on load and in the order route; the stale part is the plugin's cached quote.
 
 ## Extendability
 
 Design the caching layer so a downstream plugin can decorate it.
 
-- Separate the external client from quote policy/cache storage using injected services or decoration. Arbitrary DI tags do not provide behavior unless a compiler pass consumes them.
+- Separate the external client from quote policy/cache storage using injected services or decoration. A DI tag provides no behavior unless something consumes it, such as a `tagged_iterator`/`tagged_locator` argument or a compiler pass.
 - Expose a key/freshness seam when downstream extensions legitimately add value-determining inputs (e.g., a promotion group).
 
 A caller embedded in a calculator can make policy replacement difficult. Extract the smallest useful seam for the actual integration; an admin endpoint or configurable TTL alone does not fix incomplete keys or unsafe caching of mutations.
@@ -73,7 +75,7 @@ A caller embedded in a calculator can make policy replacement difficult. Extract
 The ideal case is: the provider notifies Shopware when a customer's status changes (e.g., TaxJar customer becomes tax-exempt), and Shopware invalidates the affected keys.
 
 - Where supported, use a dedicated callback authenticated by the provider's signature scheme, timestamp/replay checks, and durable event idempotency. Resolve affected account/customer keys from trusted local mappings. The provider does **not** need a merchant Admin API access token; an Admin API URL prefix is neither required nor sufficient for callback authenticity.
-- An API-scoped callback may deliberately opt out of merchant bearer authentication with `auth_required: false` only when its own authentication runs before any effect. Do not remove authentication from ordinary admin actions or give the callback general administrative capabilities.
+- An API-scoped callback may deliberately opt out of merchant bearer authentication with `auth_required: false` only when its own authentication runs before any effect. Such a route receives a `SystemSource` context, for which `Context::isAllowed()` always returns true: `_acl` does not restrict it, so signature verification is the only guard. Do not remove authentication from ordinary admin actions or give the callback general administrative capabilities.
 - Not all providers push status changes. Document the resulting freshness gap and select bounded expiry, polling/revalidation, or a required live check according to the provider contract; manual clearing is optional.
 
 ## Auditing An Existing Cache

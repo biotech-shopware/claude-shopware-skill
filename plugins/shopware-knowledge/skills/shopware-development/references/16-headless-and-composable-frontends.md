@@ -43,8 +43,8 @@ Preferred: persist only an opaque server-issued hint if truly needed, then resol
 
 - Public Store API or headless routes must never create authoritative local paid transaction rows from browser-authored input.
 - Server-side code must derive payable amount, currency, customer ownership, and order context from the active cart, order, or trusted vault record before provider charge or payment-state mutation.
-- Resolve the current customer's saved-method or vault record through a trusted backend lookup such as a `/me` style endpoint or another ownership-checked resolver. Do not trust raw browser-supplied vault IDs.
-- Payment-link or hosted-checkout creation must use trusted configured callback targets. Do not accept success, failure, or return URLs from the browser as authoritative.
+- Resolve the current customer's saved-method or vault record through a trusted backend lookup such as a `/me` style endpoint or another ownership-checked resolver (core's current-customer endpoint is `/store-api/account/customer`). Do not trust raw browser-supplied vault IDs.
+- Payment-link or hosted-checkout creation must use trusted configured callback targets. Do not accept success, failure, or return URLs from the browser as authoritative. Core's `/store-api/handle-payment` accepts client `finishUrl`/`errorUrl` as post-payment redirects only; arrival there does not prove payment.
 - Remove hard exits such as `echo`, `exit`, or `die` from request-path payment flows. Use normal exception and error-response handling.
 
 ## Review Prompts
@@ -72,9 +72,9 @@ An existing separate frontend can add independent caches:
 
 1. Frontend cache (Nitro on Nuxt, Next cache, or equivalent).
 2. Edge cache (Varnish, Fastly, CloudFront).
-3. Shopware backend cache (Symfony cache in Redis + delayed invalidation).
+3. Shopware backend cache (Symfony cache pools: filesystem by default, often Redis in production; delayed invalidation is on by default).
 
-Detect which layers actually exist. Invalidating one does not automatically invalidate another; trace freshness and identity variation across the active layers.
+Detect which layers actually exist. Shopware purges the edge cache only when `shopware.http_cache.reverse_proxy` is enabled and configured for that proxy; the built-in HTTP cache is then bypassed. Shopware never purges the frontend cache by itself. Trace freshness and identity variation across the active layers.
 
 Full HTTP-cache semantics in `23-cache-and-http-cache.md`.
 
@@ -88,10 +88,10 @@ When duplicate orders are reported, trace retries across the complete active flo
 
 Related: `07-payments.md` middleware retry section; `15-subscriptions-and-recurring-payments.md`.
 
-Source: matching `CheckoutOrderRoute`, `CartOrderRoute`, and provider contract.
+Source: matching `CartOrderRoute` (`POST /store-api/checkout/order`) and provider contract.
 
 ### WebScale, Fastly, Varnish
 
-Detect the installed proxy adapter and inspect its tag purge/invalidation implementation; do not assume one provider's plugin controls another proxy. `cluster_setup` concerns application cache clustering, not HTTP reverse-proxy policy.
+Detect the installed proxy adapter and inspect its tag purge/invalidation implementation; do not assume one provider's plugin controls another proxy. `shopware.deployment.cluster_setup` is a multi-node deployment flag (no filesystem cache deletion, no plugin Composer changes, no update through the Administration), not a cache layer or HTTP reverse-proxy policy.
 
 Full details in `23-cache-and-http-cache.md`.

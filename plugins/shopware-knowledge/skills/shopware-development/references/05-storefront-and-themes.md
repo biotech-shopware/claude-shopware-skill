@@ -64,7 +64,7 @@ The caller supplies `detailsInstanceId`, an opaque, DOM-safe ID unique to this r
         {{ "my-plugin.details"|trans }}
     </button>
 
-    {% set media = searchMedia([product.coverId], context.context) %}
+    {% set media = searchMedia([product.cover.mediaId], context.context) %}
 {% endfor %}
 ```
 
@@ -181,7 +181,7 @@ Register optional cookie `my-plugin-widget` with value `'1'` in the cookie group
 
 The URL is a fixed illustrative provider endpoint; use a reviewed provider URL, translated title, appropriate CSP/frame policy, and fallback content. Removing an iframe stops that browsing context, but cannot undo already sent data or erase provider cookies. A script-based SDK needs its documented stop/unload and storage cleanup; hiding markup or removing its `<script>` is not teardown. For asynchronous loading, re-check consent/instance state after every `await` before mounting. Do not preconnect, preload, or server-render external media before opt-in.
 
-Use the unique event suffix for each instance: core `unsubscribe(eventName)` does **not** accept a callback filter. In v6.7.15.1 the manager calls `destroy()` when replacing a plugin implementation, not automatically whenever arbitrary DOM is removed. Code that removes this root must call its instance's `destroy()` first; older supported versions need their own verified teardown integration.
+Use the unique event suffix for each instance: core `unsubscribe(eventName)` does **not** accept a callback filter. Since 6.7.14.0 the manager calls `destroy()` when replacing a plugin implementation, not automatically whenever arbitrary DOM is removed. Code that removes this root must call its instance's `destroy()` first; older supported versions need their own verified teardown integration.
 
 ```twig
 {# Preferred: use Shopware's pseudo modal shell for route-scoped modal content #}
@@ -198,7 +198,7 @@ Use the unique event suffix for each instance: core `unsubscribe(eventName)` doe
 In v6.7.15.1, `PluginManager` initialises plugins on the DOM it finds. `CartWidget` (`plugin/header/cart-widget.plugin.js`) replaces its descendants from stored markup during `init()` and from the checkout-info fetch response, without initialising plugins inside that replacement. A descendant instance can therefore be detached or never created in the new markup; do not rely on its first initialisation order.
 
 - Attach the plugin to a stable root **outside** the replaced descendants and listen on the actual `[data-cart-widget]` element. `CartWidget` publishes `insertStoredContent` after stored-content handling and `fetch` after fetch-content handling (`event.detail.content` is available for `fetch`). They are non-bubbling DOM `CustomEvent`s, not native network events. Subscribe directly, refresh once immediately to cover an already-fired initial event, and remove both listeners during teardown.
-- When your own code replaces markup that contains plugins, clean up outgoing instances first, then `await window.PluginManager.initializePluginsInParentElement(el)`. In v6.7.15.1 this scans matching **descendants**, not the parent itself. To initialise the parent too, use `await window.PluginManager.initializePlugin('MyPlugin', el)`. Verify availability on older supported versions rather than assuming this helper exists there.
+- When your own code replaces markup that contains plugins, clean up outgoing instances first, then `await window.PluginManager.initializePluginsInParentElement(el)`. It exists since 6.7.8.0 and scans matching **descendants**, not the parent itself. To initialise the parent too, use `await window.PluginManager.initializePlugin('MyPlugin', el)`.
 - Carry data for JS in a `<template>` or `data-*` attribute rather than a hidden `<div>` inside a link. Templates are never rendered and screen readers skip them.
 
 ```js
@@ -277,7 +277,7 @@ Deprecated in 6.7.3 across Twig, JS, and CSS.
 - CSS: use `.is-active-route-*` classes instead of `.is-ctl-*` / `.is-act-*`. Generate the class with `activeRoute|replace({'.': '-'})`.
 - JS: use `window.activeRoute` instead of `window.controllerName` / `window.actionName`.
 
-Never emit the deprecated names in generated Twig, JS, or CSS.
+On 6.7.3+ never emit the deprecated names in generated Twig, JS, or CSS. `.is-active-route-*` exists only since 6.7.3.0 and `window.activeRoute` only since 6.7.0.0; 6.6 has just the Twig variable `activeRoute`. An extension that also supports older versions must keep the old CSS/JS names there or render its own class or data attribute from `activeRoute`.
 
 Source: UPGRADE-6.7.md §6.7.3.0, release notes 6.7.3.
 
@@ -291,20 +291,22 @@ Source: UPGRADE-6.7.md §6.7.3.0.
 
 ### Global Storefront Event Bus (Target-Version Check)
 
-- v6.7.15.1 includes `window.Shopware.emit('Namespace:Event', payload)` and `window.Shopware.on('Namespace:Event', handler)` in the component-system runtime. Use the established bus when that runtime is loaded instead of inventing another global dispatcher; verify availability and API stability on the supported release. Do not move existing `document.$emitter` cookie events onto this bus.
-- `window.PluginManager.callPluginMethod(pluginName, methodName, ...args)` invokes a method on registered instances of a plugin. Verify the method exists and outgoing instances are cleaned up; it does not itself filter detached elements or initialise missing plugins.
+- Since 6.7.11.0 the component-system runtime provides `window.Shopware.emit('Namespace:Event', payload)` and `window.Shopware.on('Namespace:Event', handler)`. Use the established bus when that runtime is loaded instead of inventing another global dispatcher; the class is marked `@internal`, so verify API stability on the supported release. Do not move existing `document.$emitter` cookie events onto this bus.
+- `window.PluginManager.callPluginMethod(pluginName, methodName, ...args)` (since 6.7.11.0) invokes a method on registered instances of a plugin. Verify the method exists and outgoing instances are cleaned up; it does not itself filter detached elements or initialise missing plugins.
 
-Source: [v6.7.15.1 component-system singleton](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Storefront/Resources/app/storefront/src/component-system/shopware.ts), [plugin manager](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Storefront/Resources/app/storefront/src/plugin-system/plugin.manager.js). These anchors prove the target-version APIs, not their first release.
+Source: [v6.7.15.1 component-system singleton](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Storefront/Resources/app/storefront/src/component-system/shopware.ts), [plugin manager](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Storefront/Resources/app/storefront/src/plugin-system/plugin.manager.js).
 
 ### Vite Dev Server Replaces `composer watch:storefront`
 
-The v6.7.15.1 core checkout provides `composer storefront:dev-server` for the Vite dev server and marks `composer watch:storefront` deprecated. Use the project's own available Composer/CLI scripts: production templates and older 6.7/6.6 projects need not expose the same root scripts. Do not assume a 6.7.11 minimum from an unverified release summary.
+Since 6.7.11.0 the core checkout provides `composer storefront:dev-server` for the Vite dev server and marks `composer watch:storefront` deprecated; the old script still exists in v6.7.15.1. Use the project's own available Composer/CLI scripts: production templates and older 6.7/6.6 projects need not expose the same root scripts.
 
 Source: [v6.7.15.1 Composer scripts/descriptions](https://github.com/shopware/shopware/blob/v6.7.15.1/composer.json).
 
 ### Theme Config As CSS Custom Properties
 
-In v6.7.15.1 `ThemeCompiler::dumpVariables()` writes eligible typed `theme.json` fields (excluding `scss: false`) as **SCSS** variables. It does not automatically export every theme field as `--<field-name>`. Inspect the actual generated CSS; export a custom property explicitly when runtime styling needs one:
+`ThemeCompiler::dumpVariables()` writes typed `theme.json` fields (excluding `scss: false`) as **SCSS** variables. Since 6.7.11.0 the storefront also prints those fields as native custom properties under the same name, for example `var(--sw-color-brand-primary)`. They come from block `layout_head_theme_css_vars` in `layout/meta.html.twig`, an inline `<style>` in `<head>`, so do not look for them in the compiled CSS. Fields with null, array, or boolean values, unresolved media IDs, and values using SCSS-only functions or syntax (such as `darken()`) are skipped.
+
+Export your own custom property only for a derived or skipped value, or when supporting versions below 6.7.11:
 
 ```scss
 :root {
@@ -319,39 +321,41 @@ In v6.7.15.1 `ThemeCompiler::dumpVariables()` writes eligible typed `theme.json`
 - A runtime custom-property change affects only CSS that consumes it; it does not switch the entire compiled theme.
 - Keep SCSS variables for compile-time calculations and theme compilation.
 
-Source: [v6.7.15.1 ThemeCompiler::dumpVariables/formatVariables](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Storefront/Theme/ThemeCompiler.php).
+Source: [v6.7.15.1 ThemeCompiler::dumpVariables/formatVariables](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Storefront/Theme/ThemeCompiler.php), [ThemeConfigValueAccessor::getCssVarValues](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Storefront/Theme/ThemeConfigValueAccessor.php).
 
 ### `theme.json` Per-File References
 
-In v6.7.15.1, `style` / `script` entries can point to `@BundleName/path/to/file.(scss|js)` for surgical references instead of pulling a whole bundle. Verify resolution/build output on an older supported release rather than assuming this syntax is universal.
+Since 6.7.11.0, `style` / `script` entries can point to `@BundleName/path/to/file.(scss|js)` for surgical references instead of pulling a whole bundle. Older releases do not resolve this syntax.
 
 Source: [v6.7.15.1 ThemeFileResolver bundle-relative references](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Storefront/Theme/ThemeFileResolver.php).
 
 ### `context.token` Removed From Twig
 
-The Store-API context token is no longer exposed in Twig. Do not reference `context.token` in templates, DOM IDs, cacheable markup, or logs. Prefer the storefront session for storefront routes. A genuinely separate Store API client must manage its own context deliberately; do not re-expose the removed token through a public controller as a workaround.
+Since 6.7.5.0 the Store-API context token is no longer exposed in Twig; accessing it throws. Do not reference `context.token` in templates, DOM IDs, cacheable markup, or logs. Prefer the storefront session for storefront routes. A genuinely separate Store API client must manage its own context deliberately; do not re-expose the removed token through a public controller as a workaround.
 
-Source: [v6.7.15.1 SalesChannelContext::getToken Twig guard](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Core/System/SalesChannel/SalesChannelContext.php). Verify an older release's guard when supporting it; regardless of guard availability, keep the credential out of HTML.
+Source: [v6.7.15.1 SalesChannelContext::getToken Twig guard](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Core/System/SalesChannel/SalesChannelContext.php). Older releases have no guard; keep the credential out of HTML.
 
 ### ESI Header And Footer
 
 Header and footer render through ESI under route names `frontend.header` and `frontend.footer` (paths `/_esi/global/header` and `/_esi/global/footer` since 6.7.1; 6.7.0 used `/header` and `/footer`). New entry templates `@Storefront/storefront/layout/header.html.twig` and `.../footer.html.twig`. New blocks `base_esi_header` / `base_esi_footer` in `base.html.twig`.
 
-- Extend `header.html.twig` / `footer.html.twig` directly. Do not override inline `base.html.twig` blocks that are now empty.
+- Extend `header.html.twig` / `footer.html.twig` directly. `base_header`, `base_navigation`, `base_offcanvas_navigation`, `base_footer`, and their `_inner` blocks moved there from `base.html.twig`; overriding them in a `base.html.twig` extension has no effect.
 - Pass extra data via `StorefrontRenderEvent` or the `headerParameters` merge.
 - Core renders the fragments with `ignore_errors: false`; fragment failures must not be silently swallowed. Verify `/_esi/global/header` and `/_esi/global/footer` with the actual ESI-capable cache/proxy (for example Symfony HttpCache or Varnish). Nginx SSI is not interchangeable with ESI support.
 
 Full details in `23-cache-and-http-cache.md`.
 
-Source: release notes 6.7.0.
+Source: UPGRADE-6.7.md §6.7.0.0 and §6.7.0.1; changelog release-6-7-1-0 (route paths).
 
 Exact rendering: [v6.7.15.1 base ESI blocks](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Storefront/Resources/views/storefront/base.html.twig).
 
 ### `sw_breadcrumb_full*` Requires `SalesChannelContext`
 
-`sw_breadcrumb_full` and `sw_breadcrumb_full_by_id` require the full `SalesChannelContext` (not `context.context`). Call `sw_breadcrumb_full(category, context)` in Twig.
+Since 6.7.1.0 pass the `SalesChannelContext` to `sw_breadcrumb_full` and `sw_breadcrumb_full_by_id`: `sw_breadcrumb_full(category, context)`. A plain `Context` (`context.context`) is still accepted on 6.7 but deprecated. 6.6 and 6.7.0 accept only `context.context`.
 
-Source: UPGRADE-6.7.md §6.7.1.0.
+Both functions are deprecated since 6.7.10.0 and will be removed in 6.8 without replacement; do not add new calls. With `BREADCRUMB_REWORK` or 6.8 active, core renders `page.breadcrumb` instead.
+
+Source: UPGRADE-6.7.md §6.7.1.0, [v6.7.15.1 BuildBreadcrumbExtension](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Core/Framework/Adapter/Twig/Extension/BuildBreadcrumbExtension.php).
 
 ### Accessibility Markup Baseline (EAA)
 
@@ -359,11 +363,11 @@ Source: UPGRADE-6.7.md §6.7.1.0.
 
 - Language/currency widgets and pagination use `<button>` / `<a>` (not styled hidden radios).
 - Cart line items are `<ul>` / `<li>` (not `<div>`).
-- Product-card duplicate link removed — the image no longer wraps a second anchor.
+- Product-card duplicate link removed: the anchor around the image (`a.product-image-link`) is gone, and the name link `a.product-name` carries `stretched-link`.
 - Modal triggers use `<button class="btn btn-link-inline">`.
 - `{% sw_icon %}` sets `aria-hidden="true"` by default. Give an icon-only control its own accessible name and leave its icon decorative; for a meaningful standalone icon, pass both `ariaHidden: false` and a translated `ariaLabel`. See `17-accessibility-and-template-best-practices.md`.
 - New modal snippet keys use `%…ModalTagOpen%` params. Prefer the `-Modal` snippet key variants.
 
 Full accessibility guidance in `17-accessibility-and-template-best-practices.md`.
 
-Source: release notes 6.7.0, UPGRADE-6.7.md §6.7.0.0.
+Source: UPGRADE-6.7.md §6.7.0.0.

@@ -82,7 +82,7 @@ Example patterns:
 ```twig
 {# Bad: repeated hard-coded ID and pseudo-control #}
 <a href="#" id="filter-toggle" aria-controls="filter-panel">
-    {{ "listing.filter"|trans }}
+    {{ "listing.filterTitleText"|trans }}
 </a>
 ```
 
@@ -93,7 +93,7 @@ Example patterns:
     id="filter-toggle-{{ filterInstanceId }}"
     aria-controls="filter-panel-{{ filterInstanceId }}"
     aria-expanded="false">
-    {{ "listing.filter"|trans }}
+    {{ "listing.filterTitleText"|trans }}
 </button>
 <div id="filter-panel-{{ filterInstanceId }}" hidden>
     {# Render this instance's filter controls here. #}
@@ -125,26 +125,27 @@ Example patterns:
     data-bs-toggle="modal"
     data-bs-target="#address-modal-{{ addressModalInstanceId }}"
     aria-controls="address-modal-{{ addressModalInstanceId }}">
-    {{ "account.address.edit"|trans }}
+    {{ "account.addressesContentItemActionEdit"|trans }}
 </button>
 ```
 
 Render exactly one matching Bootstrap modal shell with `id="address-modal-{{ addressModalInstanceId }}"`, a translated title referenced by `aria-labelledby`, a close control, keyboard handling, and focus return. Reuse Shopware/Bootstrap's modal lifecycle rather than implementing only the trigger.
 
 ```twig
-{# couponInstanceId is an opaque render ID, never a cart/context token. #}
-{% set hasCouponError = error is defined and error is not empty %}
+{# couponInstanceId is an opaque render ID, never a cart/context token.
+   couponErrorMessage is an already translated string. #}
+{% set hasCouponError = couponErrorMessage is defined and couponErrorMessage is not empty %}
 <p id="coupon-status-{{ couponInstanceId }}" class="visually-hidden" role="status" aria-live="polite"></p>
 <label for="coupon-code-{{ couponInstanceId }}">{{ 'checkout.addPromotionLabel'|trans }}</label>
 <input
     id="coupon-code-{{ couponInstanceId }}"
     type="text"
-    name="couponCode"
+    name="code"
     aria-describedby="coupon-status-{{ couponInstanceId }}{% if hasCouponError %} coupon-error-{{ couponInstanceId }}{% endif %}"
     {% if hasCouponError %}aria-invalid="true"{% endif %}>
 {% if hasCouponError %}
     <p id="coupon-error-{{ couponInstanceId }}" class="text-danger">
-        {{ error.message|trans }}
+        {{ couponErrorMessage }}
     </p>
 {% endif %}
 ```
@@ -203,23 +204,23 @@ Treat these as explicit red flags:
 
 ## 6.7 Storefront Accessibility Baseline
 
-Shopware 6.7 ships EAA-driven markup changes:
+Shopware 6.7 ships EAA-driven markup changes. On 6.6.10, most of them exist but stay inactive unless the `ACCESSIBILITY_TWEAKS` feature flag is on (default off):
 
 - `$font-size-base: 1rem` (16px) baseline.
-- `{% sw_icon %}` sets `aria-hidden="true"` by default. Name an icon-only button on the **button** (translated `aria-label` or visually hidden text) and leave its icon decorative. For a standalone meaningful icon, pass `ariaHidden: false` **together with** a translated `ariaLabel`; the core template injects the SVG label only when both are present. Exposing an unnamed SVG is not a fix.
+- `{% sw_icon %}` sets `aria-hidden="true"` by default. Name an icon-only button on the **button** (translated `aria-label` or visually hidden text) and leave its icon decorative. For a standalone meaningful icon, pass `ariaHidden: false` **together with** a translated `ariaLabel`; the core template injects the SVG label only when both are present. That label is output with `|raw`, so escape dynamic values with `|e('html_attr')`. Exposing an unnamed SVG is not a fix.
 - Interactive controls use `<button>` / `<a>`, not styled hidden `<input type="radio">` (applies to language switcher, currency switcher, pagination).
 - Cart and order line items are `<ul>` / `<li>` (not `<div>`). Update custom line-item templates to inherit the new list semantics.
-- Product-card duplicate link removed — the product image no longer wraps a second anchor. Do not re-add wrapping links in overrides.
-- Modal triggers use `<button class="btn btn-link-inline">`, not styled `<a href="#">`.
+- Product-card duplicate link removed — the image is no longer wrapped in its own anchor; the product-name link covers the card through `stretched-link`. Do not re-add wrapping links in overrides.
+- Modal triggers use `<button type="button">`, not styled `<a href="#">`; add `btn btn-link-inline` when the trigger should look like an inline link.
 - New modal snippet keys use `%…ModalTagOpen%` params. Prefer the `-Modal` snippet key variants for privacy, revocation, and terms text.
 
-Source: release notes 6.7.0, UPGRADE-6.7.md §6.7.0.0.
+Source: UPGRADE-6.7.md §6.7.0.0, Accessibility Compliance.
 
 Exact rendering contract: [v6.7.15.1 icon template](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Storefront/Resources/views/storefront/utilities/icon.html.twig). EAA-driven upstream changes are a technical starting point, not proof that an overridden store or third-party widget conforms.
 
 ## Theme Snippet Keys Required In 6.8
 
-For theme configuration `label` and `helpText`, 6.7 introduces constructed snippet keys with the pattern:
+For theme configuration `label` and `helpText`, 6.7.1.0 introduces constructed snippet keys with the pattern:
 
 ```
 sw-theme.<technicalName>.<tabName>.<blockName>.<sectionName>.<fieldName>.label
@@ -228,11 +229,11 @@ sw-theme.<technicalName>.<tabName>.<blockName>.<sectionName>.<fieldName>.helpTex
 
 Required in 6.8.
 
-`technicalName` is kebab-case; unnamed tabs/blocks/sections use `default`. The shown patterns are field keys; tabs, blocks, sections, and select options have their own constructed keys. Check the structured-fields response rather than building keys from translated labels.
+`technicalName` is the theme's exact technical name (for example `Storefront`, `MyTheme`), not a kebab-case conversion; the theme manager falls back to parent theme names. Unnamed tabs/blocks/sections use `default`. The shown patterns are field keys; tabs, blocks, sections, and select options have their own constructed keys. Take the key path from the structured-fields response rather than from translated labels, and prepend `sw-theme.<technicalName>.`, which the response omits.
 
-- API `label` / `helpText` deprecated → `labelSnippetKey` / `helpTextSnippetKey`.
-- `ThemeService::getThemeConfiguration()` deprecated → `ThemeConfigurationService::getPlainThemeConfiguration()`.
+- API `label` / `helpText` deprecated → `labelSnippetKey` / `helpTextSnippetKey` (structured-fields endpoint only, not `/configuration`).
+- `ThemeService::getThemeConfiguration()` deprecated → `ThemeService::getPlainThemeConfiguration()`; `getThemeConfigurationStructuredFields()` → `ThemeService::getThemeConfigurationFieldStructure()`. The upgrade guide names a `ThemeConfigurationService` that does not exist.
 
-When scaffolding a theme, add administration snippet files matching the constructed pattern. Do not read `label` / `helpText` from the theme config API — read the snippet keys.
+When scaffolding a theme, add administration snippet files matching the constructed pattern. Do not read `label` / `helpText` from the theme config API — resolve the prefixed snippet keys.
 
 Source: [v6.7.15.1 upgrade guide, theme labels and API deprecations](https://github.com/shopware/shopware/blob/v6.7.15.1/UPGRADE-6.7.md#translation-labels-and-helptexts-for-themes). The 6.8 requirement is the documented migration contract, not a claim that an uninspected 6.8 deployment was verified.

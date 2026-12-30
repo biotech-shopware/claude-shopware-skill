@@ -4,7 +4,7 @@
 
 - Use `SalesChannelContext` for storefront and Store API behavior.
 - Use `Context` with `AdminApiSource` for Admin API work.
-- Use system context for CLI, workers, and background processes only when that scope is appropriate.
+- Use system context (`Context::createCLIContext()`) for CLI, workers, and background processes only when that scope is appropriate. `Context::createDefaultContext()` is `@internal`; do not call it from plugin code outside tests.
 - Do not create `Context::createDefaultContext()` in storefront flows and assume pricing, visibility, currency, or customer state will still be correct.
 
 Example:
@@ -20,7 +20,7 @@ Example:
 - Enforce the same ownership rules for subscriptions, saved payment methods, subscription addresses, line items, and provider-specific card-choice mappings.
 - Do not assume one storefront, one language, or one price context.
 - If shipping methods, catalogs, or prices vary for roles such as sales agents or B2B segments, enforce that in backend resolution and route validation, not only in Twig visibility.
-- Use `SalesChannelRepository` instead of `EntityRepository` when the entity supports sales-channel scoped loading.
+- Use `SalesChannelRepository` instead of `EntityRepository` when the entity supports sales-channel scoped loading. For `category`, `landing_page` and `salutation` the sales-channel repository adds no channel filter; scope the criteria yourself.
 
 ## Pricing and Tax
 
@@ -34,11 +34,14 @@ Example patterns:
 ```php
 // Bad: storefront flow falls back to default context and loses real pricing scope
 $context = Context::createDefaultContext();
-$product = $this->productRepository->search(new Criteria([$productId]), $context)->first();
+$product = $this->productRepository->search(new Criteria([$productId]), $context)->getEntities()->first();
 ```
+
+Call collection methods such as `first()` on `$result->getEntities()`: calling them on the search result itself is deprecated since 6.7.13 and removed in 6.8. `getEntities()` also works on 6.6.
 
 ```php
 // Preferred: keep the sales-channel context authoritative and only extract DAL context where needed
+// Wire the service id `sales_channel.product.repository` explicitly; SalesChannelRepository has no autowiring alias.
 public function __construct(
     private readonly \Shopware\Core\System\SalesChannel\Entity\SalesChannelRepository $productRepository
 ) {
@@ -47,7 +50,7 @@ public function __construct(
 $product = $this->productRepository->search(
     new Criteria([$productId]),
     $salesChannelContext
-)->first();
+)->getEntities()->first();
 ```
 
 ```text

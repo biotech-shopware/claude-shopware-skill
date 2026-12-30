@@ -120,19 +120,19 @@ Without demonstrated impact, label the item cleanup or a verification gap, not a
 - Symfony 7.4 from 6.7.7.
 - PHP 8.2 minimum; 6.7.15.1 declares support for PHP 8.2, 8.3, 8.4, and 8.5. A CI matrix omission is not a removed runtime constraint.
 - Keep generated plugin syntax compatible with the project's declared PHP floor; for an 8.2 floor, do not use 8.3 typed class constants or 8.4 property hooks.
-- `php-redis` extension v6.1+ required from 6.7.7.
+- When the `php-redis` extension is used, v6.1+ is required from 6.7.7.
 
-Sources: [6.7.15.1 package constraints](https://github.com/shopware/shopware/blob/v6.7.15.1/composer.json), [6.7 upgrade guide](https://github.com/shopware/shopware/blob/v6.7.15.1/UPGRADE-6.7.md). Resolve installed Shopware/Symfony packages first; [6.6's Symfony 7 upgrade](https://github.com/shopware/shopware/blob/v6.7.15.1/UPGRADE-6.6.md#symfony-7-upgrade) does not imply it supports all APIs of the 6.7.15.1 Symfony 7.4 baseline.
+Sources: [6.7.15.1 package constraints](https://github.com/shopware/shopware/blob/v6.7.15.1/composer.json), [6.7 upgrade guide](https://github.com/shopware/shopware/blob/v6.7.15.1/UPGRADE-6.7.md). Resolve installed Shopware/Symfony packages first; [6.6's Symfony 7 upgrade](https://github.com/shopware/shopware/blob/v6.7.15.1/UPGRADE-6.6.md#symfony-7-upgrade) does not imply it supports all APIs of the 6.7.15.1 Symfony 7.4 baseline: 6.6 spans Symfony 7.0 (6.6.0) to 7.4 (from 6.6.10.12).
 
 ### Constraints Use Named Arguments
 
-Symfony validator constraint constructors take named arguments instead of options arrays.
+From 6.7.3.0, pass named arguments to converted Shopware constraints such as `CustomerEmailUnique`; their options array is deprecated and removed in 6.8. On 6.6 and 6.7.0-6.7.2 this constructor accepts only the options array (6.6 and 6.7.0 also require a `context` key). Not every constraint is converted (`ValidSeoPathInfo`, `RouteNotBlocked`), so check the constructor at the installed version.
 
 ```php
-// Bad
+// Deprecated from 6.7.3.0, the only form before it
 $constraint = new CustomerEmailUnique(['salesChannelContext' => $context]);
 
-// Preferred
+// Preferred from 6.7.3.0
 $constraint = new CustomerEmailUnique(salesChannelContext: $context);
 ```
 
@@ -140,7 +140,7 @@ Source: UPGRADE-6.7.md §6.7.3.0.
 
 ### `ResetInterface` For Long-Running Runtimes
 
-FrankenPHP and RoadRunner keep worker processes alive across requests. Services holding request-scoped state must implement `Symfony\Contracts\Service\ResetInterface::reset()` to clear it.
+FrankenPHP and RoadRunner keep worker processes alive across requests. Services holding request-scoped state must implement `Symfony\Contracts\Service\ResetInterface::reset()` to clear it and be tagged `kernel.reset`, unless the service is autoconfigured. Shopware's kernel runs the reset between requests from 6.7.2.0 (6.6 line: from 6.6.10.8).
 
 ```php
 final class RequestContextCache implements ResetInterface
@@ -154,9 +154,15 @@ final class RequestContextCache implements ResetInterface
 }
 ```
 
+```php
+// Resources/config/services.php
+$services->set(RequestContextCache::class)
+    ->tag('kernel.reset', ['method' => 'reset']);
+```
+
 Applies to per-request caches, current-context wrappers, per-request idempotency guards, and anything else that must not leak across requests.
 
-Source: release notes 6.7.2.
+Source: UPGRADE-6.7.md §6.7.2.0.
 
 ## Source Anchors
 

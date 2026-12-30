@@ -21,10 +21,11 @@ return $this->productRepository->search($criteria, $context);
 
 ```php
 // Preferred: use Shopware search or listing routes so the configured search backend stays authoritative
+// The route discards the criteria limit. Page size is the request `limit` (since 6.7.3), else core.listing.productsPerPage
 return $this->productSearchRoute->load(
-    new Request(['search' => $term]),
+    new Request(['search' => $term, 'limit' => 24]),
     $salesChannelContext,
-    (new Criteria())->setLimit(24)
+    new Criteria()
 )->getListingResult();
 ```
 
@@ -35,7 +36,7 @@ return $this->productSearchRoute->load(
 - Preserve language, sales-channel, and visibility semantics when extending indexed data.
 - When decorating existing indexers or Elasticsearch definitions, keep the change additive and compatible with the decorated service.
 
-The contract on `AbstractElasticsearchDefinition` is `getMapping(Context $context): array` — there is no `mapping()` method. A decorator that defines `mapping()` compiles, is never called, and the field silently never reaches the index.
+The contract on `AbstractElasticsearchDefinition` is `getMapping(Context $context): array` — there is no `mapping()` method; that name belongs to admin search indexers (`AbstractAdminIndexer`). An extra `mapping()` on a definition decorator is never called, and the field silently never reaches the index.
 
 ```php
 // Preferred: extend mapping and fetch together through decoration
@@ -48,7 +49,7 @@ public function getMapping(Context $context): array
 }
 ```
 
-Pair it with `fetch(array $ids, Context $context): array` so the indexed field is actually populated.
+Pair it with `fetch(array $ids, Context $context): array` so the indexed field is actually populated. The abstract `buildTermQuery()` returns `BoolQuery` in 6.6 and `BuilderInterface` in 6.7; declaring `BuilderInterface` in a decorator is a fatal error on 6.6.
 
 ## Entity Indexer Lifecycle
 
@@ -57,7 +58,7 @@ Pair it with `fetch(array $ids, Context $context): array` so the indexed field i
 - `update()` should emit `EntityIndexingMessage` only for the changed IDs that actually need recomputation.
 - `handle()` applies each batch synchronously or through a worker, depending on dispatch/context. Re-read current state there instead of trusting stale serialized entities.
 - Implement the complete `EntityIndexer` contract for 6.6 and 6.7: `getName()`, `iterate()`, `update()`, `handle()`, `getTotal()`, and `getDecorated()`.
-- If an indexer write would re-trigger indexing, use direct DBAL writes inside `handle()` or add the `EntityIndexerRegistry::DISABLE_INDEXING` state deliberately before writing through DAL.
+- If an indexer write would re-trigger indexing, use direct DBAL writes inside `handle()` or add the `EntityIndexerRegistry::DISABLE_INDEXING` state deliberately before writing through DAL. The state suppresses every indexer for that write, not only your own.
 - If an indexer change implies a full rebuild, name that in rollout guidance and QA notes.
 
 Example patterns:
@@ -128,7 +129,13 @@ final class ExampleIndexer extends EntityIndexer
 
 ```php
 // services.php
-$services->set(ExampleIndexer::class)->tag('shopware.entity_indexer');
+$services->set(ExampleIndexer::class)
+    ->args([
+        service(IteratorFactory::class),
+        service('customer.repository'),
+        service(ExampleIndexUpdater::class),
+    ])
+    ->tag('shopware.entity_indexer');
 ```
 
 ## Reindexing and Worker Discipline
@@ -173,11 +180,11 @@ curl -X POST https://shop.example.com/api/_action/index \
     -d '{"only": ["category.indexer"]}'
 ```
 
-**`POST /api/_action/indexing`** (with `-ing`) reads **no request body**. It calls `sendIndexingMessage([], $skips)`, and an empty list means *every registered indexer*. Sending `{"only": [...]}` to this route does not narrow anything — it queues a **full site-wide reindex**, and returns `200` with `{}`, not `204`.
+**`POST /api/_action/indexing`** (with `-ing`) reads **no request body**. It calls `sendIndexingMessage([], $skips)`, and an empty list means *every registered indexer* except post-update indexers and those named in the `indexing-skip` header. Sending `{"only": [...]}` to this route does not narrow anything — it queues a **full site-wide reindex**, and returns `200` with `{}`, not `204`.
 
 Do not use `/api/_action/indexing` for a targeted rebuild: it can create an unexpectedly large workload.
 
-The CLI equivalent is explicit and safer:
+The CLI equivalent is explicit and safer. It runs synchronously in the process unless `--use-queue` is set:
 
 ```bash
 bin/console dal:refresh:index --only=category.indexer
@@ -189,17 +196,17 @@ Source: `Framework/Api/Controller/CacheController.php` (`/api/_action/index`, re
 
 Both of these already default to `"1"` in `elasticsearch.yaml`. Setting them changes nothing on a default install — check for an existing `.env` override before treating either as a hardening step:
 
-- `SHOPWARE_ES_THROW_EXCEPTION` — default `1`. When `0`, ES failures degrade silently to MySQL, which can melt the primary under load.
-- `SHOPWARE_ES_USE_LANGUAGE_ANALYZER` — default `1`, present from **6.7.7**.
+- `SHOPWARE_ES_THROW_EXCEPTION` — default `1`. When `0`, ES failures are only logged (level `critical`) and searches fall back to MySQL, which can melt the primary under load.
+- `SHOPWARE_ES_USE_LANGUAGE_ANALYZER` — default `1`, present from **6.7.6**, not available in 6.6.
 
 Admin Elasticsearch is a separate setup and needs both of:
 
-- `ADMIN_OPENSEARCH_URL` — the admin ES/OpenSearch host. Omitting it leaves admin ES non-functional.
+- `ADMIN_OPENSEARCH_URL` — the admin ES/OpenSearch host. Default is empty; since 6.7.11 an empty value falls back to `localhost:9200`, so set it explicitly when the host is elsewhere.
 - `SHOPWARE_ADMIN_ES_ENABLED=1`
 
 then `bin/console es:admin:index`.
 
-`ENABLE_OPENSEARCH_FOR_ADMIN_API` is **not** part of admin ES. It is a separate experimental feature flag (`default: false`) that routes supported Admin API entity searches through OpenSearch.
+`ENABLE_OPENSEARCH_FOR_ADMIN_API` is **not required** to turn admin ES on. It is an additional experimental feature flag (`default: false`) that routes supported Admin API entity searches through OpenSearch. It needs `SHOPWARE_ADMIN_ES_ENABLED=1` and changes the admin index mappings, so run `es:admin:index` after toggling it.
 
 Source: `src/Elasticsearch/Resources/config/packages/elasticsearch.yaml`; `Framework/Resources/config/packages/feature.yaml`.
 

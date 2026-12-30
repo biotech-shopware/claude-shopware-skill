@@ -98,15 +98,15 @@ Both scripts exist only in a `shopware/shopware` source checkout. The `shopware/
 ### Sales-Channel URL Rewrite
 
 ```bash
-bin/console sales-channel:replace:url --from=https://old.example.com --to=https://new.example.com
+bin/console sales-channel:replace:url https://old.example.com https://new.example.com
 ```
 
-Use in domain-migration runbooks. Source: release notes 6.7.5.
+Use in domain-migration runbooks (6.7.5+). It updates only the one domain whose URL equals the first argument exactly, so run it once per domain URL. To swap the host across domains, use `sales-channel:update:domain <new-host> --previous-domain=<old-host>`; without `--previous-domain` it rewrites every non-headless domain. Source: release notes 6.7.5.
 
 ### Cache Debug Commands
 
-- `bin/console cache:watch:delayed` — watch pending delayed invalidations.
-- `bin/console cache:clear:delayed` — flush pending invalidations manually.
+- `bin/console cache:watch:delayed` (6.6.7+) — watch pending delayed invalidations. Requires `shopware.cache.invalidation.delay_options.storage: redis`; with the default `mysql` storage it exits with a failure.
+- `bin/console cache:clear:delayed` (6.6.7+) — flush pending invalidations manually.
 
 Full delayed-invalidation semantics in `23-cache-and-http-cache.md`.
 
@@ -118,17 +118,17 @@ With `WEBHOOKS_REWORK`, include `webhook` in the transport list:
 bin/console messenger:consume webhook async low_priority --time-limit=60 --memory-limit=512M
 ```
 
-The core default for `shopware.admin_worker.transports` already includes `webhook` (`["webhook", "async", "low_priority"]`). Only if you override that key in `config/packages/shopware.yaml` do you need to prepend it yourself. Rollback path: `bin/console webhook:drain-to-async`. Source: release notes 6.7.12, UPGRADE-6.7.md §6.7.12.0.
+The core default for `shopware.admin_worker.transports` already includes `webhook` (`["webhook", "async", "low_priority"]`). Only if you override that key in `config/packages/shopware.yaml` do you need to prepend it yourself. Rollback path: disable the flag first, then run `bin/console webhook:drain-to-async` (add `--force` in non-interactive deploys; otherwise it aborts without draining). Source: release notes 6.7.12, UPGRADE-6.7.md §6.7.12.0.
 
 ### Translation CLI
 
 - `bin/console translation:validate` — renamed from `snippets:validate` in **6.7.3** (UPGRADE-6.7.md §6.7.3.0). The old plural name survives as a deprecated alias until 6.8.
-- `bin/console translation:list`
-- `bin/console translation:install --locales it-IT,fr-FR` (interactive multi-select)
+- `bin/console translation:list` (6.7.11+)
+- `bin/console translation:install --locales it-IT,fr-FR` (6.7.2+) — non-interactive; `--all` installs every available translation. Omit both for an interactive multi-select (6.7.11+).
 
 Full snippet/translation details in `21-internationalization-and-snippets.md`.
 
-Source: release notes 6.7.11, UPGRADE-6.7.md §6.7.2.0.
+Source: release notes 6.7.11, UPGRADE-6.7.md §6.7.3.0.
 
 ### Admin Codemod
 
@@ -136,7 +136,7 @@ Source: release notes 6.7.11, UPGRADE-6.7.md §6.7.2.0.
 composer run admin:code-mods -- --plugin-name MyPlugin --fix -v 6.7
 ```
 
-Requires the plugin to live under `custom/plugins/`. Adds `// TODO` where manual work is needed.
+Also available on 6.6 (`-v 6.7` since 6.6.10). Like the storefront scripts, it is defined only in the `shopware/shopware` root `composer.json`. Requires the plugin to live under `custom/plugins/` and to be its own git repository; otherwise it exits unless you pass `-G`. Leaves `TODO Codemod` HTML comments in templates and `TODO-Codemod-…` placeholder attribute values where manual work is needed; search for both.
 
 ### Reproducible Builds
 

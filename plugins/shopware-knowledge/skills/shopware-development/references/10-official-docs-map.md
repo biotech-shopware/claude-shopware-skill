@@ -144,7 +144,7 @@ Use matching Shopware core when the official docs are thin or a behavior is vers
 - cart processor interface: `src/Core/Checkout/Cart/CartProcessorInterface.php`
 - cacheable storefront controller example: `src/Storefront/Controller/ProductController.php`
 - Shopware integration test traits: `src/Core/Framework/Test/TestCaseBase/`
-- repository mocking ADR: `adr/2023-04-01-mocking-repositories.md`
+- repository mocking ADR: `adr/2023-04-01-mocking-repositories.md` (`StaticEntityRepository` is now at `src/Core/Test/Stub/DataAbstractionLayer/StaticEntityRepository.php`)
 - entity indexer base class: `src/Core/Framework/DataAbstractionLayer/Indexing/EntityIndexer.php`
 - iterator factory: `src/Core/Framework/DataAbstractionLayer/Dbal/Common/IteratorFactory.php`
 - storefront plugin manager: `src/Storefront/Resources/app/storefront/src/plugin-system/plugin.manager.js`
@@ -153,12 +153,12 @@ Use matching Shopware core when the official docs are thin or a behavior is vers
 - cart widget DOM replacement: `src/Storefront/Resources/app/storefront/src/plugin/header/cart-widget.plugin.js`
 - payment entry points: `src/Core/Checkout/Payment/PaymentProcessor.php`
 - HTTP cache response policy: `src/Core/Framework/Adapter/Cache/Http/CacheResponseSubscriber.php`
-- cache variation headers: `src/Core/Framework/Adapter/Cache/Http/HttpCacheVariantHeaders.php`
-- cache cookie/hash handling: `src/Core/Framework/Adapter/Cache/Http/CacheHeadersService.php`
+- cache variation headers: `src/Core/Framework/Adapter/Cache/Http/HttpCacheVariantHeaders.php` (since 6.7.15.0)
+- cache cookie/hash handling: `src/Core/Framework/Adapter/Cache/Http/CacheHeadersService.php` (since 6.7.6.0; earlier: `CacheResponseSubscriber::buildCacheHash()`)
 - delayed invalidation schedule: `src/Core/Framework/Adapter/Cache/InvalidateCacheTask.php`
 - plugin migration execution: `src/Core/Framework/Plugin/PluginLifecycleService.php`
-- targeted index API: `src/Core/Framework/Api/Controller/CacheController.php`
-- full index message API: `src/Core/Framework/Api/Controller/IndexingController.php`
+- index API with `skip`/`only` body (`POST /api/_action/index`; without `only` it is not targeted): `src/Core/Framework/Api/Controller/CacheController.php`
+- all-indexers API (`POST /api/_action/indexing`, skips only via the `indexing-skip` header), plus single-indexer and product-ID routes: `src/Core/Framework/Api/Controller/IndexingController.php`
 - Messenger delay restriction: `src/Core/DevOps/StaticAnalyze/PHPStan/Rules/NoDelayStampRule.php`
 - Elasticsearch product definition: `src/Elasticsearch/Product/ElasticsearchProductDefinition.php`
-- OpenSearch admin search ADR: `adr/2026-01-28-apply-opensearch-in-admin-api.md`
+- OpenSearch admin search ADR: `adr/2026-01-28-apply-opensearch-in-admin-api.md` (experimental flag `ENABLE_OPENSEARCH_FOR_ADMIN_API`, default off)

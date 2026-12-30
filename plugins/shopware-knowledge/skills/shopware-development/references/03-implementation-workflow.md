@@ -67,7 +67,7 @@ Guardrails:
 - do not trust client-supplied payment or authorization state
 - do not add cookies, headers, or invalidations casually on cacheable routes
 - add safeguards only for a concrete failure mode in the current code path
-- do not add redundant `trim((string) ...)`, repeated null guards, or extra normalization when types, DAL contracts, validated input, or config contracts already guarantee the value
+- do not add redundant `trim((string) ...)`, repeated null guards, or extra normalization when types, DAL contracts, validated input, or config contracts already guarantee the value; a typed config getter guarantees the type, not that a value is set
 - ask about unresolved choices that materially change persistence flow, entity modeling, native-component reuse, or admin/storefront UX; do not reopen a direction the request or repository already specifies
 
 ## Step 6: Validate the Smallest Useful Surface
@@ -79,7 +79,7 @@ Pick checks that match the change:
 - storefront: template rendering path, JS build or lint if present, accessibility and SEO sanity
 - administration: build/test path used by the repo, ACL behavior, API responses
 - payments: redirect/finalize flow, webhook verification, idempotency, retry safety
-- distributable extensions: translation filename validation, snippet validation, extension quality checks, and any `shopware-cli` validation the project already relies on
+- distributable extensions: translation filename validation (core command from 6.7.3), snippet validation, extension quality checks, and any `shopware-cli` validation the project already relies on; a core pass may not cover the extension: `translation:lint-filenames` needs `--all`, `--extensions=<Name>` or `--dir=<path>`, and `translation:validate` does not read plugin administration snippets
 
 If checks cannot run, say so and explain what remains unverified.
 

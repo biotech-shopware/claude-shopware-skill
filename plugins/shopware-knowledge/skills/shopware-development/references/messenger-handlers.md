@@ -14,7 +14,7 @@ Contents: [routing](#routing-and-message-shape), [idempotency](#durable-and-conc
 // Preferred: mark clearly non-urgent work as low priority
 final class RebuildPartnerSnapshotMessage implements LowPriorityMessageInterface
 {
-    public function __construct(private readonly string $customerId)
+    public function __construct(public readonly string $customerId)
     {
     }
 }
@@ -34,7 +34,8 @@ Use a stable business-operation key, such as shop/provider account + order ID + 
 The following is an application-service contract, not a built-in Shopware API. `OperationStore` must implement a unique DB constraint on `business_key`, atomic claim/compare-and-set with a durable lease, a persisted payload fingerprint, and a completion record including the provider reference. Busy claims must be retried (not silently acknowledged); expired claims enter recovery with the same key. Lease renewal/fencing protects completion from a superseded worker.
 
 ```php
-#[AsMessageHandler(fromTransport: 'low_priority')]
+// SyncPartnerOrderMessage implements LowPriorityMessageInterface; routing selects the transport.
+#[AsMessageHandler]
 final class SyncPartnerOrderHandler
 {
     public function __construct(
@@ -72,24 +73,24 @@ If a timeout or crash follows remote acceptance, retain an unknown/recoverable s
 
 ## Scheduled Task and Message Size Compatibility
 
-Since 6.7.0.0, `ScheduledTaskHandler` requires a non-nullable `Psr\Log\LoggerInterface` constructor argument (optional/nullable in 6.6). A subclass with its own constructor must inject it and pass it to `parent::__construct()`; container registration alone does not fix an outdated parent call. From 6.7.13, `markTaskRunning()`, `markTaskFailed()`, and `rescheduleTask()` hooks are deprecated; let the framework own bookkeeping.
+Since 6.7.0.0, `ScheduledTaskHandler` requires a non-nullable `Psr\Log\LoggerInterface` constructor argument (optional/nullable in 6.6). A subclass with its own constructor must inject it and pass it to `parent::__construct()`; container registration alone does not fix an outdated parent call. From 6.7.13, `markTaskRunning()`, `markTaskFailed()`, and `rescheduleTask()` hooks are deprecated; let the framework own bookkeeping. For container-registered handlers, overrides of the two `markTask*()` hooks are no longer called and an overridden `rescheduleTask()` runs only until 6.8; implement `DynamicallyScheduledTaskHandler` for custom next-run times.
 
 Message-size enforcement is **opt-in and off by default**:
 
 - `shopware.messenger.enforce_message_size` — `defaultFalse()`. The size listener returns early while this is false, so nothing is capped out of the box.
-- `shopware.messenger.message_max_kib_size` — default `1024` KiB; applies only when enforcement is enabled. `0` disables.
+- `shopware.messenger.message_max_kib_size` (since 6.7.4) — default `1024` KiB. The size listener applies it only when enforcement is enabled; `MailSender` always uses it as the size above which a mail goes to the private filesystem and is sent through `SendMailMessage`. `0` disables both. Before 6.7.4 the key does not exist; from 6.6.10 to 6.7.3 both limits are a fixed 256 KiB.
 - Design messages to reference DB rows instead of carrying blobs regardless of the setting. Do not raise the limit as a first response — small messages are the correct long-term pattern.
 
 ## Webhook Messenger Transport (`WEBHOOKS_REWORK`)
 
-At 6.7.15.1, `WEBHOOKS_REWORK` is opt-in (`default: false`). With it enabled, outbound Shopware webhooks use a dedicated DB-backed transport and outbox-owned retry scheduling: 5s, 30s, 5min, 30min, 4h. This is not the authentication model for inbound provider callbacks.
+At 6.7.15.1, `WEBHOOKS_REWORK` is opt-in (`default: false`). Since 6.7.12, outbound Shopware webhooks are routed to a `webhook` transport that records each delivery in a DB outbox. With the flag off it forwards to `async`; with it on, the outbox is the queue and owns retry scheduling: 5s, 30s, 5min, 30min, 4h. This is not the authentication model for inbound provider callbacks.
 
-- Consumers must include `webhook` in the transport list:
+- With the flag on, consumers must include `webhook` in the transport list:
   ```bash
   bin/console messenger:consume webhook async low_priority
   ```
-- If the admin worker is used, include `webhook` in `shopware.admin_worker.transports`; CLI workers remain the production path.
-- Rollback path: `bin/console webhook:drain-to-async`. Check pending outbox work and the installed command behavior before disabling the flag.
+- The default `shopware.admin_worker.transports` already includes `webhook`; if the project overrides the list, prepend it. CLI workers remain the production path.
+- Rollback: disable the flag, stop `webhook` consumers, then run `bin/console webhook:drain-to-async` once. It refuses to run while the flag is on, skips `running` rows, and can resend in-flight webhooks.
 
 ## Source Anchors
 

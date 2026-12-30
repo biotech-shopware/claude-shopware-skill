@@ -18,6 +18,8 @@ Choose a major compatible with the project's Composer/PHP versions and existing 
 git diff --relative <known-base> -- path/to/file.php > <project>/custom/patches/short-descriptive-name.patch
 ```
 
+An upstream `shopware/shopware` diff uses monorepo paths; strip the `src/Core/` prefix (and drop files outside it) before applying it to `shopware/core`.
+
 Declare in root `composer.json`:
 
 ```json
@@ -36,17 +38,17 @@ Keep patch content and any patch lock metadata in version control. Verify applic
 
 ## Backport Policy
 
-Some Shopware fixes ship only in 6.7 (or a specific 6.7.x) and are not backported to 6.6. Example: `shopware/shopware` PR #18205 (language active-filter fix) is only in 6.7.13.0+.
+Some Shopware fixes ship only in 6.7 (or a specific 6.7.x) and are not backported to 6.6. Example: `shopware/shopware` PR #18205 (category breadcrumb updater performance) is only in 6.7.13.0+.
 
 - Check the PR's target branches on GitHub before assuming a 6.6 backport exists.
-- If a fix you need is 6.7-only and the project runs 6.6, use `composer-patches` to backport locally.
+- If a fix you need is 6.7-only and the project runs 6.6, use `composer-patches` to backport locally. Check that the schema and APIs it uses exist in 6.6 first: #18205 queries `language.active`, which 6.6 does not have, so it cannot be copied unchanged.
 - Document each patch with the upstream URL and the version where it can be removed.
 
 ## PHPStan And PHP-CS-Fixer Compatibility
 
 Select versions compatible with the project's PHP floor, PHPStan extensions/config, and supported Shopware packages. The core tag's dev dependencies provide evidence for core's own analysis setup, not mandatory pins for independent plugins.
 
-At 6.7.15.1 core uses PHPStan 2.x; PHPStan 1→2 changes configuration/rules and extension compatibility. Check the installed lock/config rather than applying one version recipe to every 6.6/6.7 project:
+Core uses PHPStan 2.x in all 6.7 releases and from 6.6.10.8; earlier 6.6 used 1.x. PHPStan 1→2 changes configuration/rules and extension compatibility. Check the installed lock/config rather than applying one version recipe to every 6.6/6.7 project:
 
 ```bash
 composer show phpstan/phpstan
@@ -64,7 +66,7 @@ vendor/bin/phpstan analyse --memory-limit=2G custom/plugins/YourPlugin/src
 
 PHPStan extension registration may be explicit in configuration or handled by `phpstan/extension-installer`. Review a Composer plugin's identity/code and project policy before granting `allow-plugins`; a prompt is not a reason to trust it automatically. Do not change unrelated trust settings to make analysis run.
 
-Wire php-cs-fixer through a `cs-fix` composer script. Shopware's current script names are `cs` / `cs-fix`; the older `ecs` / `ecs-fix` names survive only as deprecation shims that print a notice.
+Wire php-cs-fixer through a `cs-fix` composer script. Shopware's script names are `cs` / `cs-fix` since 6.7.9.0 and 6.6.10.16, where `ecs` / `ecs-fix` survive only as deprecation shims that print a notice; older tags have only `ecs` / `ecs-fix`.
 
 ```json
 {
@@ -113,7 +115,7 @@ What `SHOPWARE_6_7_0` actually contains:
 - `AddLoggerToScheduledTaskConstructorRector`
 - `ChangeReturnTypeOfClassMethodRector`
 
-It does **not** automate the payment-handler migration. `InterfaceReplacedWithAbstractClassRector` is a generic configurable rule shipping no `AsyncPaymentHandlerInterface → AbstractPaymentHandler` mapping, and `ThumbnailGenerateSingleToMultiGenerateRector` is a 6.5 rule. Expect to migrate payment handlers by hand.
+It does **not** automate the payment-handler migration. `InterfaceReplacedWithAbstractClassRector` is a generic configurable rule shipping no `AsynchronousPaymentHandlerInterface → AbstractPaymentHandler` mapping, and `ThumbnailGenerateSingleToMultiGenerateRector` is a 6.5 rule. Expect to migrate payment handlers by hand.
 
 For 6.5 legacy work still in flight: `MigrateCaptchaAnnotationToRouteRector`, `MigrateLoginRequiredAnnotationToRouteRector`, `MigrateRouteScopeToRouteDefaults`, `ContextMetadataExtensionToStateRector`, `FakerPropertyToMethodCallRector`.
 

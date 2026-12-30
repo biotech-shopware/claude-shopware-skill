@@ -58,7 +58,7 @@ Good: keep changes pending on the category and preserve its save flow. Use immed
 
 Treat these as explicit modernization tasks:
 
-- Vue 3 migration
+- Vue 2 compat-layer removal (native Vue 3; Vue 3 itself arrived in 6.6)
 - Pinia store migration
 - Vite build migration
 
@@ -88,7 +88,7 @@ Use app surfaces when the requirement fits the app model:
 
 - If the target is Shopware Cloud, assume app-first constraints unless the project proves it is self-hosted.
 - Prefer apps when the requirement fits manifest-declared permissions, Admin API or Store API access, webhooks, action buttons, custom modules, or app scripts.
-- Prefer plugins only when the project is self-hosted and the feature truly needs plugin-only capabilities such as PHP runtime extensions, DAL entity definitions, migrations, or storefront plugin code.
+- Prefer plugins only when the project is self-hosted and the feature truly needs plugin-only capabilities such as PHP services, subscribers and controllers, PHP DAL entity definitions (apps get only XML custom entities), or migrations. Apps can ship storefront JS, SCSS, and Twig.
 - Do not design cloud features around filesystem writes, direct DB access, or plugin-only extension points that cannot exist in the app model.
 
 Concrete scope examples:
@@ -114,7 +114,7 @@ Good: if the project is self-hosted and the flow needs DAL entities, queues, and
 
 - Verify signatures before processing.
 - Make handlers idempotent and safe for retries.
-- Return success only after the event is durably accepted; return failure when you need Shopware to retry.
+- Return success only after the event is durably accepted; return failure when it was not. Shopware retries only queue-dispatched webhooks (admin worker disabled). With the admin worker enabled (the default) and `WEBHOOKS_REWORK` off (the default), webhooks are sent synchronously and a failure is only marked failed, so reconcile missed events instead of relying on retries.
 - Queue or defer slow downstream sync logic.
 - `product.written` should upsert sync state keyed by the Shopware entity ID instead of blindly creating duplicate remote records.
 
@@ -163,7 +163,7 @@ Source: UPGRADE-6.7.md §6.7.0.0, release notes 6.7.0.
 
 ### Meteor Components (`mt-*`)
 
-Many `sw-*` primitives are renamed. Full mapping:
+Many `sw-*` primitives are deprecated in favour of Meteor components (removal in 6.8; `sw-tabs` in 6.9). Mapping:
 
 - `sw-button` → `mt-button`
 - `sw-text-field` → `mt-text-field`
@@ -175,8 +175,7 @@ Many `sw-*` primitives are renamed. Full mapping:
 - `sw-datepicker` → `mt-datepicker`
 - `sw-password-field` → `mt-password-field`
 - `sw-colorpicker` → `mt-colorpicker`
-- `sw-external-link` → `mt-external-link`
-- `sw-progress-bar` → `mt-progress-bar`
+- `sw-progress-bar` → `mt-progress-bar` (`sw-progress-bar` is standalone, not a wrapper, and not marked deprecated)
 - `sw-switch-field` → `mt-switch`
 - `sw-number-field` → `mt-number-field`
 - `sw-loader` → `mt-loader`
@@ -185,10 +184,14 @@ Many `sw-*` primitives are renamed. Full mapping:
 - `sw-url-field` → `mt-url-field`
 - `sw-skeleton-bar` → `mt-skeleton-bar`
 - `sw-popover` → `mt-floating-ui`
+- `sw-alert` → `mt-banner`
+- `sw-text-editor` → `mt-text-editor` (separate components, no wrapper)
 
-Prefer `mt-*` in 6.7 templates. Fall back to `sw-*` only when explicitly targeting 6.6. `mt-*` enforces Shopware Design System — expect behavioral changes beyond prop renames.
+`sw-external-link` is not deprecated and has no `mt-external-link` counterpart in 6.7; keep it.
 
-For wrappers that provide it, the boolean `deprecated` prop (for example `<sw-button deprecated />` or `:deprecated="true"`) selects the legacy component. It is a transition aid, not a universal switch on every `sw-*` component and not a substitute for compatible 6.6/6.7 builds. Verify the exact supported 6.6 release before applying it there.
+Prefer `mt-*` in 6.7 templates. Fall back to `sw-*` only when explicitly targeting 6.6: 6.6.10.30 registers many `mt-*` components, but from Meteor 3.11.0 (6.7.15.1 uses 5.7.1), so do not assume the same props. `mt-*` enforces Shopware Design System — expect behavioral changes beyond prop renames.
+
+For wrappers that provide it, the boolean `deprecated` prop (for example `<sw-button deprecated />` or `:deprecated="true"`) selects the legacy component. It is a transition aid, not a universal switch on every `sw-*` component and not a substitute for compatible 6.6/6.7 builds. It is 6.7 only: the 6.6 wrappers have no such prop and switch on the `v6.7.0.0` feature flag.
 
 Source: UPGRADE-6.7.md §6.7.0.0.
 
@@ -230,7 +233,7 @@ Source (v6.7.15.1): [listing watchers/applyResult](https://github.com/shopware/s
 
 - **`sw-page` has two side areas.** The `side-content` slot is a left column (grid, `$sw-page-side-content-default-width: 440px`), suited to a vertical tab menu (`mt-tabs` with `vertical`). The `sidebar` slot is the right-hand `sw-sidebar` with `sw-sidebar-item`s. Core lists put filters and refresh there (`sw-product-list`). Put listing filters in the right sidebar to match core. To narrow the left column, override with a selector more specific than core's `.sw-page .sw-page__content.has--side-content`, or load order decides the winner.
 - **When you add a left column, re-check centring.** Core still centres the search bar and smart bar on the full page width, so content centred in the remaining area looks shifted by half the column width (*observed*).
-- **Dark mode.** The 6.7 admin (present by 6.7.14) switches appearance with `data-theme="dark"`. The Meteor tokens (`@shopware-ag/meteor-tokens`, `deliverables/administration/dark.css`) redefine the `--color-*` custom properties under `[data-theme='dark']`. Use the tokens (`var(--color-background-primary-default)`, `var(--color-text-primary-default)`, `var(--color-border-primary-default)`) instead of hardcoded colours, and use `[data-theme="dark"] &` only for exceptions, as core does in `sw-cms-slot.scss`. Keep colours that preview customer-facing output (a banner canvas, a mail preview) independent of the admin theme. Test every custom module in both appearances.
+- **Dark mode.** The 6.7 admin (since 6.7.15.0) switches appearance with `data-theme="dark"`; the default is light, not the OS setting. The Meteor tokens (`@shopware-ag/meteor-tokens`, `deliverables/administration/dark.css`) redefine the `--color-*` custom properties under `[data-theme='dark']`. Use the tokens (`var(--color-background-primary-default)`, `var(--color-text-primary-default)`, `var(--color-border-primary-default)`) instead of hardcoded colours, and use `[data-theme="dark"] &` only for exceptions, as core does in `sw-cms-slot.scss`. Keep colours that preview customer-facing output (a banner canvas, a mail preview) independent of the admin theme. Test every custom module in both appearances.
 
 Source: [v6.7.15.1 sw-page layout](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Administration/Resources/app/administration/src/app/component/structure/sw-page/sw-page.scss), [CMS slot appearance handling](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Administration/Resources/app/administration/src/module/sw-cms/component/sw-cms-slot/sw-cms-slot.scss). Width/centring symptoms are layout-dependent observations, not reasons for a global CSS reset.
 
@@ -243,11 +246,11 @@ composer run admin:code-mods -- --plugin-name MyPlugin --fix -v 6.7
 ```
 
 - Requires the plugin to live under `custom/plugins/`.
-- Adds `// TODO` comments where manual work is required. Do not assume 100% automation.
+- Adds `<!-- TODO Codemod: … -->` comments and `TODO-Codemod-…` placeholder values in templates where manual work is required. Do not assume 100% automation.
 
 ### `sw-entity-listing` `items` → `dataSource`
 
-In v6.7.15.1, passing `items` to `sw-entity-listing` is deprecated for removal in 6.8. Pass `:data-source="…"` instead; the template prop maps to `dataSource`. Verify an older target's component API before changing a cross-version build.
+In v6.7.15.1, passing `items` to `sw-entity-listing` is deprecated for removal in 6.8. Pass `:data-source="…"` instead; the template prop maps to `dataSource`. Before 6.7.8 (including 6.6) the listing loads, searches, and paginates through `items` only, so `:data-source` alone breaks there; keep `items` in builds that support those versions.
 
 Source: [v6.7.15.1 listing props/internalDataSource](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Administration/Resources/app/administration/src/app/component/entity/sw-entity-listing/index.js).
 
@@ -256,27 +259,27 @@ Source: [v6.7.15.1 listing props/internalDataSource](https://github.com/shopware
 - `LineItemPurchasePriceRule`: `bool $isNet` → `?string $type` (`'gross'|'net'`, auto-migrated).
 - `LineItemCustomFieldRule` now throws `RuleException::unsupportedOperator()` (not `CartException`).
 - `CustomerBirthdayRule` no longer throws on null.
-- `LineItemProductStatesRule` deprecated → `LineItemProductTypeRule`.
-- Rule builder condition components `sw-condition-line-item-in-category`, `-purchase-price`, `-is-net-select` are deprecated for `sw-condition-generic`.
-- `sw-condition-base` no longer exposes `mapPropertyErrors('condition', […])` spreads or `conditionValue*Error` computeds. Use `sw-condition-field-errors` and read errors off the entity's error collection.
+- `LineItemProductStatesRule` deprecated → `LineItemProductTypeRule` (since 6.7.7.0, removed in 6.8).
+- Rule builder condition components `sw-condition-line-item-in-category`, `sw-condition-line-item-purchase-price`, `sw-condition-is-net-select` are deprecated (removal in 6.8) for `sw-condition-generic`.
+- Since 6.7.12.0 the individual `sw-condition-*` components no longer spread `mapPropertyErrors('condition', […])` or expose `conditionValue*Error` computeds. `sw-condition-base` reads `Shopware.Store.get('error').getErrorsForEntity('rule_condition', condition.id)` and renders `sw-condition-field-errors`.
 
-Source: UPGRADE-6.7.md §6.7.12.0, §6.7.13.0.
+Source: UPGRADE-6.7.md §6.7.12.0, §6.7.13.0; RELEASE_INFO-6.7.md §6.7.7.0 (product type rule).
 
 ### Filesystem `visibility`
 
-`filesystems.<name>.config.visibility` is deprecated. Use `filesystems.<name>.visibility` at the top level in generated `config/packages/shopware.yaml` snippets.
+`shopware.filesystem.<name>.config.options.visibility` is deprecated (removal in 6.8). Set `shopware.filesystem.<name>.visibility` next to `type` in generated `config/packages/shopware.yaml` snippets.
 
 Source: UPGRADE-6.7.md §6.7.1.0.
 
 ### OAuth `scope` Format
 
-`/api/oauth/token` requires space-delimited `scope: 'write admin'` (a string, not an array). Since the `league/oauth2-server` 9.x upgrade, non-spec-compliant requests are rejected with an error rather than accepted. `/api/oauth/authorize` is removed.
+`/api/oauth/token` requires space-delimited `scope: 'write admin'` (a string, not an array). Since the `league/oauth2-server` 9.x upgrade, non-spec-compliant requests (for example a `scopes` array) are no longer supported. `/api/oauth/authorize` is removed.
 
 Source: UPGRADE-6.7.md §6.7.0.0.
 
 ### MCP Server Integration
 
-Experimental MCP endpoints at `/api/_mcp` and `/store-api/_mcp`.
+Experimental MCP endpoints at `/api/_mcp` (since 6.7.11) and `/store-api/_mcp` (since 6.7.12, with its `shopware.store_api_mcp.*` tags).
 
 On 6.7.11-6.7.13, check the `MCP_SERVER` feature flag (default `false`). From 6.7.14 the flag is removed and has no effect; in v6.7.15.1 the endpoints are available when `symfony/mcp-bundle` is installed, subject to authentication, permissions, and deployment routing. Do not assume reachability on an unchecked shop.
 

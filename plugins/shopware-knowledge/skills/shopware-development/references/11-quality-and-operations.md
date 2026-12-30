@@ -9,7 +9,7 @@ Index: security, external APIs, observability, cache/queue/index operations, tes
 - Treat any URL ingestion, remote file import, or webhook callback target as SSRF-sensitive: validate scheme and host, block private IP ranges, apply timeouts, and cap payload size.
 - Use the official request-authenticity protections for storefront or admin-initiated write flows where the platform expects them.
 - Enforce ACL for admin operations and ownership checks for storefront or Store API operations.
-- Distinguish browser-write routes from server-to-server endpoints. Browser-initiated writes need platform request protection; webhooks and signed callbacks replace CSRF with sender authentication, replay defense, and idempotency.
+- Distinguish browser-write routes from server-to-server endpoints. Shopware removed CSRF tokens in 6.5: browser writes rely on POST-only routes and the `SameSite=Lax` session cookie. Webhooks and signed callbacks need sender authentication, replay defense, and idempotency.
 - Never commit secrets. Treat system configuration values, API keys, and provider tokens as sensitive and keep them out of logs.
 - Never set `verify => false` or equivalent TLS-disable flags in production HTTP clients.
 - State-changing customer-facing endpoints should be POST-only and protected against IDOR or ownership bypass. Do not expose mutations over GET.
@@ -29,14 +29,15 @@ Example patterns:
 ```php
 // Bad: inline provider call in checkout path with no timeout or fallback
 $quote = $this->shippingClient->fetchRates($cartPayload);
-$cart->setExtension('shippingQuote', $quote);
+$cart->addExtension('shippingQuote', $quote);
 ```
 
 ```php
 // Preferred: bounded timeout plus graceful fallback or cached quote
+// $quote must be a Struct; use addArrayExtension() for a plain array
 $quote = $this->shippingQuoteService->resolveQuote($cartContext);
 if ($quote !== null) {
-    $cart->setExtension('shippingQuote', $quote);
+    $cart->addExtension('shippingQuote', $quote);
 }
 ```
 
@@ -59,7 +60,7 @@ if ($quote !== null) {
 ## Cache, Queue, and Index Operations
 
 - Treat cache variation, queue backlog, and indexer pressure as first-class rollout risks for Shopware 6.7 plugin changes.
-- For cache-sensitive releases, verify anonymous/default, `cart-filled`, and `logged-in` state behavior explicitly because Shopware's HTTP cache and reverse proxies key off `sw-cache-hash` and invalidation states.
+- For cache-sensitive releases, verify anonymous/default, `cart-filled`, and `logged-in` state behavior explicitly because Shopware's HTTP cache and reverse proxies key off `sw-cache-hash` and invalidation states. The two states are deprecated for 6.8 and are not set when `CACHE_REWORK` is active.
 - Do not add cookies, cache-relevant headers, or session writes casually on storefront pages that should stay Varnish-safe.
 - Use explicit transports and failure handling for production work. Doctrine/MySQL can be appropriate at modest load; evaluate a dedicated broker when measured contention, throughput, or isolation needs justify it. Check backend-specific claim/redelivery settings and supervision.
 - A queue failure path is part of the design. Configure `failure_transport`, retries, and operator commands before rollout, not after the first stuck batch.
@@ -68,7 +69,7 @@ if ($quote !== null) {
 Example patterns:
 
 ```yaml
-# Preferred: explicit production-oriented transport split
+# Core defaults (async and low_priority also retry three times); check that project overrides keep them
 framework:
   messenger:
     failure_transport: failed
@@ -97,7 +98,7 @@ Good cache rollout check:
 - Keep coding standards aligned with Shopware conventions.
 - Do not ship or leave behind `die`, `exit`, or `var_dump`.
 - Validate and package distributable extensions with Shopware CLI when the project uses it.
-- For 6.7.3+ translation work, add `bin/console translation:lint-filenames` and `bin/console translation:validate` to CI when possible.
+- For 6.7.3+ translation work, add `bin/console translation:lint-filenames --extensions=<PluginName>` and `bin/console translation:validate` to CI when possible. Without `--all`, `--extensions`, or `--dir`, the filename lint scans only `src/`.
 - Run at least one container-compile or boot-path check when service wiring, decorators, handlers, or scheduled tasks changed.
 - For cache, queue, or indexing work, add one targeted operational check: cache-hit behavior, worker consume path, failed-message command, or `dal:refresh:index` on a safe environment.
 
@@ -147,7 +148,7 @@ Treat these as explicit regression checks:
 - browser console or client telemetry logging of tokens, context tokens, or payment payloads
 - exposing Admin API credentials or private third-party keys to the storefront
 - browser storage used as an authoritative source for saved-method, vault, or payment identity
-- browser routes that disable CSRF without replacing it with the right security model
+- browser write routes that accept GET or weaken the session cookie's `SameSite=Lax` without another request-authenticity check
 - GET endpoints that mutate customer data or order state
 - internal plugins calling the shop's own HTTP API instead of shared services
 - writes or recalculations triggered from storefront render events or read routes
@@ -197,13 +198,13 @@ Sources: [usage-data defaults](https://github.com/shopware/shopware/blob/v6.7.15
 
 ### Message Size Cap
 
-Message-size enforcement is **off by default**: `shopware.messenger.enforce_message_size` is `defaultFalse()`, and the listener returns immediately unless it is true. `shopware.messenger.message_max_kib_size` (default 1024 KiB, introduced in 6.7.4) applies only once enforcement is enabled. Design messages to reference DB rows instead of carrying blobs regardless — a bigger limit is not a long-term fix.
+Message-size enforcement is **off by default**: `shopware.messenger.enforce_message_size` is `defaultFalse()`, and the listener returns immediately unless it is true. `shopware.messenger.message_max_kib_size` (default 1024 KiB, introduced in 6.7.4, `0` disables the limit) is the size the listener enforces once enforcement is enabled. Regardless of that flag, `MailSender` uses it as the threshold for offloading large queued mails to the private filesystem. Design messages to reference DB rows instead of carrying blobs regardless — a bigger limit is not a long-term fix.
 
-Source: release notes 6.7.0, 6.7.4.
+Source: `Configuration.php` and the 6.7.4.0 changelog. UPGRADE-6.7.md §6.7.0.0 says oversized messages are rejected by default; the shipped default does not do that.
 
 ### `maintenanceIpWhitelist` → `maintenanceIpAllowlist`
 
-Renamed from 6.7.13 for inclusive language. Update configs generated for 6.7.13+.
+Since 6.7.13.0 the sales channel has the DAL field `maintenanceIpAllowlist` (column `maintenance_ip_allowlist`), with matching entity accessors and `SalesChannelRequest` constant. The `maintenanceIpWhitelist` names are deprecated but still work and stay in sync until their removal in 6.8. Code that must also run below 6.7.13 has to keep the old name.
 
 Source: release notes 6.7.13.
 
@@ -215,21 +216,21 @@ Source: UPGRADE-6.7.md §6.7.3.0.
 
 ### Elasticsearch Env Vars
 
-- `SHOPWARE_ES_THROW_EXCEPTION` and `SHOPWARE_ES_USE_LANGUAGE_ANALYZER` both already default to `1`. Confirm an existing `.env` has not overridden them rather than treating setting them as a hardening step.
-- Admin ES needs `ADMIN_OPENSEARCH_URL` **and** `SHOPWARE_ADMIN_ES_ENABLED=1`; then run `bin/console es:admin:index`. Omitting the URL leaves it non-functional.
-- `ENABLE_OPENSEARCH_FOR_ADMIN_API` is a separate experimental **feature flag** (`default: false`) for routing Admin API entity searches through OpenSearch — not part of admin ES setup.
+- `SHOPWARE_ES_THROW_EXCEPTION` and `SHOPWARE_ES_USE_LANGUAGE_ANALYZER` (since 6.7.6) both already default to `1`. Confirm an existing `.env` has not overridden them rather than treating setting them as a hardening step.
+- Admin ES needs `ADMIN_OPENSEARCH_URL` **and** `SHOPWARE_ADMIN_ES_ENABLED=1`; then run `bin/console es:admin:index`. An unset URL does not reuse `OPENSEARCH_URL`; since 6.7.11 it targets `localhost:9200`.
+- `ENABLE_OPENSEARCH_FOR_ADMIN_API` is an additional experimental **feature flag** (`default: false`) for routing Admin API entity searches through OpenSearch. Admin ES does not need it, but the flag needs admin ES enabled. In 6.7 it exists only since 6.7.9.
 
 Full search/indexing details in `20-search-and-indexing.md`.
 
-Source: developer.shopware.com/docs/guides/hosting/performance/performance-tweaks.html, release notes 6.7.5, 6.7.11.
+Source: developer.shopware.com/docs/guides/hosting/performance/performance-tweaks.html, release notes 6.7.6 (language analyzer), 6.7.9 (admin API flag), 6.7.11 (throw-exception behavior).
 
 ### Performance Baseline
 
 - Enable/test HTTP caching where responses can be safely shared; consider an external reverse proxy when traffic and infrastructure justify it.
-- Redis can reduce DB contention for invalidation, number ranges, increments, and locks. Choose per subsystem/topology; MySQL remains a supported delayed-invalidation default, not a forbidden backend.
+- Redis can take delayed invalidation, number ranges, and increments off MySQL, and can replace the default `flock` lock store on multi-node setups. Choose per subsystem/topology; MySQL remains a supported delayed-invalidation default, not a forbidden backend.
 - Disable the Product Stream Indexer only after checking category-cache freshness and the installed invalidation path. Use DBAL for measured bulk-query bottlenecks only when bypassing DAL events/indexing/validation is intentional.
 - Check target-version requirements for `group_concat_max_len` and SQL modes rather than applying database settings from another release blindly. For high-volume mail, assess `update_mail_variables_on_send: false` and async delivery against required behavior.
-- Provision queue schema before disabling Messenger `auto_setup`; move sitemap scheduling to cron only with an owner and no duplicate scheduled execution.
+- Core's Doctrine DSNs already set `auto_setup=false`; for a custom DSN, provision the queue before disabling it. Move sitemap scheduling to cron only with an owner and no duplicate scheduled execution (`shopware.sitemap.scheduled_task.enabled: false`, since 6.7.1).
 - Tune OPcache, assertions, classmap/preload, compression, and dumped environment configuration for the actual PHP/runtime/deployment. zstd needs compatible extensions/readers on web and workers; benchmark it rather than declaring gzip invalid.
 
 Sources: [Shopware performance guide](https://developer.shopware.com/docs/guides/hosting/performance/performance-tweaks.html) (match the installed release) and [6.7.15.1 cache config/defaults](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Core/Framework/DependencyInjection/Configuration.php).

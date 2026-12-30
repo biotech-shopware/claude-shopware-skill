@@ -32,7 +32,7 @@ Baseline structure:
 - `src/Subscriber/`
 - `src/MessageHandler/`
 - `src/Migration/`
-- `src/Resources/config/services.xml`
+- `src/Resources/config/services.php` or `services.yaml` (`services.xml` still loads in 6.6/6.7, but is deprecated since 6.7.14 and no longer loaded in 6.8)
 
 Use install/update lifecycle code only for plugin lifecycle concerns, not general business behavior.
 
@@ -63,7 +63,7 @@ Use install/update lifecycle code only for plugin lifecycle concerns, not genera
 - Use custom fields for merchant-managed metadata, not write-heavy operational data.
 - Use entity extensions or custom entities for structured domain state.
 - Do not use mutable JSON payload fields on line items, orders, or logs as primary operational query state. If you need to query or deduplicate by that state, model it in indexed columns or a custom entity instead.
-- Merge existing custom fields instead of overwriting the full array unless replacing everything is intentional and safe.
+- DAL updates patch `customFields` per key on an existing row: send only the keys you change. Read-merge-write can restore stale values over a concurrent change; only raw SQL writes must preserve the other keys themselves. `'customFields' => null` clears the whole field.
 - Remove normalization only when the validation contract already guarantees the required format. A `string` return type excludes null, not whitespace or an invalid identifier.
 
 Entity extension decision matrix:
@@ -73,7 +73,7 @@ Entity extension decision matrix:
 | a few merchant-managed values on an existing entity | custom fields | the data drives high-volume writes, deduplication, or indexed operational queries |
 | structured fields attached to an existing entity with code ownership | entity extension | the state really has its own lifecycle or needs standalone queries |
 | standalone operational state, dedupe keys, sync history, or batch processing | custom entity | the data is just editorial decoration on an existing entity |
-| merchant-defined structure in 6.7+ where dynamic entities truly fit the requirement | dynamic custom entities | the requirement needs plugin-owned behavior, strict invariants, or broad 6.6 support |
+| app-defined entities that need no PHP behavior | app-system custom entities (`entities.xml`) | the code is a plugin (plugin `entities.xml` support was removed in 6.7.0), or needs strict invariants |
 
 Example patterns:
 
@@ -81,17 +81,17 @@ Example patterns:
 // Bad: full entity hydration just to collect IDs inside a loop
 foreach ($customers as $customer) {
     $criteria = new Criteria();
-    $criteria->addFilter(new EqualsFilter('customerId', $customer->getId()));
+    $criteria->addFilter(new EqualsFilter('orderCustomer.customerId', $customer->getId()));
 
     $orders = $this->orderRepository->search($criteria, $context);
-    $this->syncOrderIds($orders->getIds());
+    $this->syncOrderIds($orders->getEntities()->getIds());
 }
 ```
 
 ```php
 // Preferred: discover all matching IDs in batches, not only the first page
 $criteria = new Criteria();
-$criteria->addFilter(new EqualsAnyFilter('customerId', $customerIds));
+$criteria->addFilter(new EqualsAnyFilter('orderCustomer.customerId', $customerIds));
 $criteria->setLimit(200);
 
 $iterator = new RepositoryIterator($this->orderRepository, $context, $criteria);
@@ -113,19 +113,19 @@ $criteria->addAssociation('addresses');
 $criteria = new Criteria();
 $criteria->setLimit(50);
 $criteria->setOffset($offset);
-$criteria->addAssociation('transactions.stateMachineState');
-$criteria->addFields(['id', 'orderNumber', 'createdAt']);
+// addFields() is an allowlist: an association missing from it is not loaded, even with addAssociation()
+$criteria->addFields(['id', 'orderNumber', 'createdAt', 'transactions.stateMachineState.technicalName']);
+
+// Returns PartialEntity objects: use $order->get('orderNumber'), not $order->getOrderNumber()
+$orders = $this->orderRepository->search($criteria, $context)->getEntities();
 ```
 
 ```php
-// Preferred: merge custom fields instead of replacing unrelated state
-$payload = [
+// Preferred: send only the changed key; the DAL keeps the other custom fields
+$this->orderRepository->update([[
     'id' => $orderId,
-    'customFields' => [
-        ...($order->getCustomFields() ?? []),
-        'my_plugin_sync_state' => 'queued',
-    ],
-];
+    'customFields' => ['my_plugin_sync_state' => 'queued'],
+]], $context);
 ```
 
 ```php
@@ -176,7 +176,7 @@ Keep detailed collector, processor, validator, delivery, and promotion pipeline 
 
 - Mark storefront routes cacheable only when they are `GET`-only, read-only, and state-safe.
 - For custom storefront controllers, use `defaults: ['_httpCache' => true]` and load data through page loaders or Store API routes so core cache tags remain authoritative.
-- `sw-cache-hash` groups equivalent contexts, not individual customers or carts. It includes selected rules, version, currency, tax state, and login state, plus Store API language in 6.7.15.1. Customer IDs, cart tokens, and cart contents are not default hash parts. See [exact keys and precedence](23-cache-and-http-cache.md#what-the-http-cache-key-varies-on).
+- `sw-cache-hash` groups equivalent contexts, not individual customers or carts. It includes the context's rule IDs (only cache-relevant rule areas under `CACHE_REWORK` or `PERFORMANCE_TWEAKS`), version, currency, tax state, and login state, plus Store API language in 6.7.15.1. Customer IDs, cart tokens, and cart contents are not default hash parts. See [exact keys and precedence](23-cache-and-http-cache.md#what-the-http-cache-key-varies-on).
 - Legacy `sw-invalidation-states` can skip cache for `logged-in`/`cart-filled`; those states are bypassed under `CACHE_REWORK` or `PERFORMANCE_TWEAKS`. Inspect the installed patch and flags, not a permanent logged-in bypass assumption.
 - Never touch the session, set custom cookies, or render customer-specific markup from an otherwise cacheable route just to personalize a small fragment. Split that fragment into AJAX, ESI, or a dedicated non-cacheable endpoint.
 - Verify that loaded dependencies contribute tags to the cached response and that writes invalidate them. Add targeted tags/invalidation for plugin-owned dependencies; merely calling a page loader is not proof of coverage.
@@ -185,7 +185,7 @@ Example patterns:
 
 ```php
 // Bad: cacheable route mutates session state and renders personalized data
-#[Route(path: '/promo', name: 'frontend.my-plugin.promo', methods: ['GET'], defaults: ['_httpCache' => true])]
+#[Route(path: '/promo', name: 'frontend.my-plugin.promo', methods: ['GET'], defaults: ['_routeScope' => ['storefront'], '_httpCache' => true])]
 public function promo(Request $request, SalesChannelContext $context): Response
 {
     $request->getSession()->set('my_plugin_seen', true);
@@ -198,13 +198,14 @@ public function promo(Request $request, SalesChannelContext $context): Response
 
 ```php
 // Preferred: keep the page cacheable and move personalization behind a separate endpoint
-#[Route(path: '/promo', name: 'frontend.my-plugin.promo', methods: ['GET'], defaults: ['_httpCache' => true])]
+#[Route(path: '/promo', name: 'frontend.my-plugin.promo', methods: ['GET'], defaults: ['_routeScope' => ['storefront'], '_httpCache' => true])]
 public function promo(): Response
 {
     return $this->renderStorefront('@MyPlugin/storefront/page/promo.html.twig');
 }
 
-#[Route(path: '/widgets/promo/customer-badge', name: 'frontend.my-plugin.promo.customer-badge', methods: ['GET'], defaults: ['_noStore' => true])]
+// Without 'XmlHttpRequest' => true, a storefront route answers 403 to X-Requested-With: XMLHttpRequest
+#[Route(path: '/widgets/promo/customer-badge', name: 'frontend.my-plugin.promo.customer-badge', methods: ['GET'], defaults: ['_routeScope' => ['storefront'], '_noStore' => true, 'XmlHttpRequest' => true])]
 public function customerBadge(SalesChannelContext $context): JsonResponse
 {
     return new JsonResponse([
@@ -250,7 +251,7 @@ If the integration is a payment provider, stop here and load `07-payments.md`.
 
 - **FK naming changed** in the migration generator / `SchemaBuilder` from `fk.<table>.<column>` to `fk__<table>__<column>` (double underscore). This applies to **newly generated** constraints; constraints already present in a migrated database keep their old names. Audit both spellings when a migration drops or renames a foreign key by string. Source: release notes 6.7.8.
 - **Translation-table references** now use `ON DELETE CASCADE` in new migrations.
-- **Use `\Shopware\Core\Framework\Util\Database\TableHelper`** for schema introspection. `EntityDefinitionQueryHelper::columnExists()` and `tableExists()` are deprecated in favour of it. `columnIsNullable()` is deprecated as unused and has **no** `TableHelper` replacement.
+- **Use `\Shopware\Core\Framework\Util\Database\TableHelper`** for schema introspection. `EntityDefinitionQueryHelper::columnExists()` and `tableExists()` are deprecated in favour of it. `TableHelper` is `@internal`, so it is outside the BC promise; inside migrations prefer the `MigrationStep` helpers (`indexExists()`, `dropColumnIfExists()`, ...) where they cover the need. `columnIsNullable()` is deprecated as unused and has **no** `TableHelper` replacement.
 - **`MigrationStep` named-parameter renames** — the table parameter is still `$table`, do not rename it:
   - `dropColumnIfExists`: `column` → `columnName`
   - `dropForeignKeyIfExists`: `column` → `foreignKeyName`
@@ -280,7 +281,7 @@ See [webhook transport](messenger-handlers.md#webhook-messenger-transport-webhoo
 
 ### `NavigationRoute` Cache Key Event
 
-Default navigation category levels are cached by root, depth, sales channel, and language. If a plugin changes the cached loader output using another context input, extend `\Shopware\Core\Content\Category\Event\CategoryLevelLoaderCacheKeyEvent` or disable that cache for the affected flow. A missing key part matters only when output actually differs for otherwise identical keys.
+Default navigation category levels are cached by root, depth, sales channel, and language. If a plugin changes the cached loader output using another context input, subscribe to `\Shopware\Core\Content\Category\Event\CategoryLevelLoaderCacheKeyEvent` and call `addPart()`, or `disableCaching()` for the affected flow. A missing key part matters only when output actually differs for otherwise identical keys.
 
 Note the namespace: `Category\Event\`, not `Category\SalesChannel\`. A wrong FQCN can register without firing (`::class` alone does not check existence). Demonstrate the missing required key extension and shared-output failure before reporting impact.
 
@@ -288,7 +289,7 @@ Source: [CachedDefaultCategoryLevelLoader::getCacheKey](https://github.com/shopw
 
 ### Sync API Foreign-Key Resolvers
 
-From 6.7.11 the Sync API accepts human-readable keys instead of UUIDs:
+6.7.11 added seven Sync API foreign-key resolvers (`product.number` and the `{"resolver": ..., "value": ...}` mechanism already exist in 6.6):
 
 - `currency.iso_code`
 - `locale.code`
@@ -298,7 +299,7 @@ From 6.7.11 the Sync API accepts human-readable keys instead of UUIDs:
 - `salutation.salutation_key`
 - `tax.tax_rate`
 
-Prefer these over UUID lookups in import/sync code.
+Prefer these over UUID lookups in Sync API payloads; repository writes do not resolve them. `tax.tax_rate` resolves only when exactly one tax has that rate.
 
 Source: release notes 6.7.11.
 
@@ -318,13 +319,13 @@ Source: UPGRADE-6.7.md §6.7.3.0, release notes 6.7.13.
 
 ### `ResetInterface` For Long-Running Runtimes
 
-For FrankenPHP / RoadRunner runtime compat, any custom service holding request-scoped state (per-request caches, current context) must implement `Symfony\Contracts\Service\ResetInterface::reset()` to clear it between requests.
+For FrankenPHP / RoadRunner runtime compat, any custom service holding request-scoped state (per-request caches, current context) must implement `Symfony\Contracts\Service\ResetInterface::reset()` to clear it between requests. The service must be autoconfigured or tagged `kernel.reset`.
 
-Source: release notes 6.7.2.
+Source: UPGRADE-6.7.md §6.7.2.0.
 
 ### Product `states` → `type` Model
 
-`product.states`, `order_line_item.states`, `LineItem::$states`, `StatesUpdater`, `ProductStatesBeforeChangeEvent`, and `ProductStatesChangedEvent` are deprecated in 6.7.7 in favor of `product.type` and `order_line_item.payload.product_type` / `LineItem::$payload['productType']`. Register custom types via `shopware.product.allowed_types` config.
+`product.states`, `order_line_item.states`, `LineItem::$states`, `StatesUpdater`, `ProductStatesBeforeChangeEvent`, and `ProductStatesChangedEvent` are deprecated in 6.7.7 in favor of `product.type` and `order_line_item.payload.productType` / `LineItem::$payload['productType']`. Register custom types via `shopware.product.allowed_types` config.
 
 Source: release notes 6.7.7.
 
@@ -365,7 +366,7 @@ public static function getSubscribedEvents(): array
 }
 ```
 
-For deletes, read the owner ID before the row is gone: listen to `EntityDeleteEvent` (dispatched before the delete), load what you need, and register follow-up work with `$event->addSuccess(…)`. Afterwards the row can't be loaded.
+For deletes, read the owner ID before the row is gone: listen to `EntityDeleteEvent` (dispatched before the delete), load what you need, and register follow-up work with `$event->addSuccess(…)`. Afterwards the row can't be loaded. These callbacks run inside the write transaction, which can still roll back; use `EntityWriteEvent::addSuccess()` for external calls.
 
 ### Custom Translations Need A System-Language Row
 
@@ -376,10 +377,10 @@ Translated fields are read from a subquery that starts **from the system-languag
 
 ### `EntitySearchResult` Collection Methods Are Deprecated For 6.8
 
-Recent 6.7 releases (present by 6.7.14) deprecate almost every collection method on `EntitySearchResult` for 6.8: `getElements()`, `first()`, `last()`, `get()`, `count()`, `isEmpty()`, `has()`, `getIds()`, `map()`, `filter()`, `slice()`, `sortByIdArray()`, and `getIterator()`, so a plain `foreach` over the result too. The result wrapper becomes immutable.
+6.7.13 deprecates almost every collection method on `EntitySearchResult` for 6.8: `getElements()`, `first()`, `last()`, `get()`, `count()`, `isEmpty()`, `has()`, `getIds()`, `map()`, `filter()`, `slice()`, `sortByIdArray()`, and `getIterator()`, so a plain `foreach` over the result too. The result wrapper becomes immutable.
 
 ```php
-// Bad: deprecated in 6.7, removed in 6.8
+// Bad: deprecated since 6.7.13, removed in 6.8
 foreach ($repository->search($criteria, $context) as $entity) { /* ... */ }
 $first = $repository->search($criteria, $context)->first();
 

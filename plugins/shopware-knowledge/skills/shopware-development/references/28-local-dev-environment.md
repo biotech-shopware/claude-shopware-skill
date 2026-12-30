@@ -92,12 +92,12 @@ Pick the cheapest rebuild for the change:
 | Twig | Usually a reload in dev; `clear-cache` when a new override file isn't picked up |
 | Storefront JS | `shopware-cli project storefront-build` |
 | Admin JS/Twig/snippets | `shopware-cli project admin-build` |
-| `theme.json` fields | `console theme:refresh`, then `clear-cache` |
+| `theme.json` fields | `console theme:refresh`, then `console theme:compile` (fields with `scss: false` need only `clear-cache` instead of the compile) |
 | One extension's assets | `shopware-cli extension build <path>` (inside the container if the host has no Node) |
 | PHP code run by a queue or scheduled task | `clear-cache` when wiring changed, then restart the workers (see below) |
 
 - Watchers: `shopware-cli project storefront-watch` and `admin-watch`. Narrow them with `--only-extensions`, `--only-custom-static-extensions`, or `--skip-extensions`. `storefront-watch --sales-channel <id>` dumps the theme for one channel.
-- `bin/watch-storefront.sh` prompts for a theme and domain and fails without a TTY (*observed*). Use `project storefront-watch --sales-channel` from agents.
+- The project template's `bin/watch-storefront.sh` prompts for a theme and domain. Without a TTY it fails before 6.7.14 (empty domain URL); from 6.7.14 it uses the first matching theme and domain, which may be the wrong channel. Use `project storefront-watch --sales-channel` from agents.
 - Stop any watcher you started when you are done. They keep ports 9998/9999/5173 busy.
 - Running `shopware-cli extension build` in the container was observed to leave an unexpected project-root `src/Storefront/` folder; the cause was not source-traced. Inspect the build target and Git diff; remove only verified disposable output you created. Never delete an existing source directory by name alone.
 
@@ -107,14 +107,14 @@ The captured generated stack mounts the directory that holds `compose.yaml`. A w
 
 ## Queue, Scheduled Tasks, And Search
 
-- **Messages need a consumer.** Indexing, mails, and many plugin jobs are queued. Locally they run only if there is a `worker` service, or the admin worker is enabled and an admin tab is open, or you run `project worker` / `console messenger:consume`. With `enable_admin_worker: false` and no worker service, imports finish but products never appear in the storefront.
-- **Scheduled tasks need a scheduler.** Without a `scheduler` service, run `console scheduled-task:run` (or a single task with `scheduled-task:run-single`) by hand. Otherwise a cleanup task "never runs" locally even though the code is fine.
-- **Workers don't pick up code changes.** `messenger:consume` and `scheduled-task:run` boot the kernel once and keep the compiled container and loaded classes in memory until they exit. After changing a handler, a subscriber, service wiring, config, or plugin state, the running worker keeps executing the old code, so a fix looks like it "didn't work". Restart every long-running consumer after the change and after `clear-cache`:
+- **Messages need a consumer.** Full or queued indexing, Administration imports/exports, and many plugin jobs are queued. Locally they run only if there is a `worker` service, or the admin worker is enabled and an admin tab is open, or you run `project worker` / `console messenger:consume`. With `enable_admin_worker: false` and no worker service, an Administration import never progresses, and an API import with `indexing-behavior: use-queue-indexing` writes products that stay unindexed. **Mails are not held back:** core sends them synchronously by default (`framework.mailer.message_bus: false`), so a restored production database can send real mail with no worker running (see "Production Data Safety").
+- **Scheduled tasks need a scheduler.** Without a `scheduler` service or an open admin tab with the admin worker enabled, run `console scheduled-task:run --no-wait` and then consume the queue, or run one task directly with `scheduled-task:run-single <task-name>`. Without `--no-wait`, `scheduled-task:run` loops until stopped; either way it only queues the tasks. Otherwise a cleanup task "never runs" locally even though the code is fine.
+- **Workers don't pick up code changes.** `messenger:consume` and `scheduled-task:run` boot the kernel once and keep the compiled container and loaded classes in memory until they exit. After changing a handler, a subscriber, service wiring, or config, the running worker keeps executing the old code, so a fix looks like it "didn't work". Plugin activate/deactivate/update signals workers to stop instead; make sure something starts them again. Restart every long-running consumer after the change and after `clear-cache`:
   - generated services: `docker compose restart worker scheduler` (only the ones the stack has)
   - `shopware-cli project worker` or a hand-started `messenger:consume`: stop it and start it again
 
   The generated `worker` and `scheduler` run with `--time-limit=300` and `restart: unless-stopped`, so they do restart by themselves, but only up to five minutes later. Don't rely on that while testing. The admin worker runs inside admin requests, so it uses the current code.
-- **OpenSearch is on when the `search` service exists.** The generated compose sets `SHOPWARE_ES_ENABLED=1` and `SHOPWARE_ES_INDEXING_ENABLED=1`. A fresh or restored database has no index, so listings and search come back empty or fail. Build it with `console es:index --no-queue` (or consume the queue), and check `es:status`.
+- **OpenSearch is on when the `search` service exists.** The generated compose sets `SHOPWARE_ES_ENABLED=1` and `SHOPWARE_ES_INDEXING_ENABLED=1`. A fresh or restored database has no index, so listings and search come back empty or fail. Build it with `console es:index --no-queue` (or consume the queue), and check `es:status`; its "Indexing: completed" also appears when no index was ever built, so it does not prove one exists.
 - **To run without OpenSearch**, disable it in `compose.override.yaml` for every service that boots the kernel, not only `web`:
 
 ```yaml
@@ -145,7 +145,13 @@ A local database restored from production holds real customer addresses and prod
 shopware-cli project sql "SELECT configuration_value FROM system_config WHERE configuration_key = 'core.mailerSettings.emailAgent'"
 ```
 
-Check and safely override all effective SMTP settings in the **local copy**, then verify delivery to Mailpit before any mail-producing workflow; setting `MAILER_DSN` alone is not that verification. Source: [v6.7.15.1 MailerTransportLoader::fromString/create](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Core/Content/Mail/Transport/MailerTransportLoader.php).
+Stopping the worker does not stop mail: it is sent synchronously by default. Before any mail-producing workflow, stop delivery in the **local copy** in one of these ways:
+
+- `console system:config:set core.mailerSettings.disableDelivery true --json` writes the flag to the database. Repeat it after every restore.
+- `shopware.system_config.default` with `core.mailerSettings.disableDelivery: true` in a local-only `config/packages` file takes precedence over the database, so it survives a restore.
+- `console system:setup:staging` disables delivery by default (`shopware.staging.mailing.disable_delivery`), but it also overwrites other data and asks for confirmation; run it only on a disposable copy.
+
+These stop mail sent through core's `MailSender`; a plugin that uses Symfony's `MailerInterface` directly bypasses them. To see mails in Mailpit instead, override all effective SMTP settings in the local copy and verify delivery there before re-enabling it; setting `MAILER_DSN` alone is not that verification. Source: [v6.7.15.1 MailerTransportLoader::fromString/create](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Core/Content/Mail/Transport/MailerTransportLoader.php).
 
 - Prefer `project dump --anonymize` when creating the copy. The `dump.rewrite` config can rewrite single columns.
 - A production copy also carries `core.store.licenseHost` and the Store shop secret. Logging into the Shopware Account from a copy that shares the license host can rotate the secret and log production out of the Store.
@@ -189,18 +195,18 @@ devenv keeps its MySQL data inside the project's `.devenv/` state directory, and
 
    For a compressed or very large dump, stream it into the database container instead: `gunzip -c devenv.sql.gz | docker compose exec -T database mariadb -uroot -proot shopware`. Use `mysql` instead of `mariadb` when the stack runs MySQL. The generated MariaDB service ships `mariadb-*` client names; its own healthcheck calls `mariadb-admin`. The generated database is `shopware` with `root` / `root`.
 4. **Leave `DATABASE_URL` alone.** The compose file sets `DATABASE_URL` as a container environment variable, and Symfony's Dotenv never overrides real environment variables. A devenv value left in `.env.local` is ignored inside the containers, but it still confuses anyone running host PHP, so update or remove it.
-5. **Fix the domain if the URL changed.** If the shop no longer runs at the URL devenv used (another port, or a `*.shopware.local` proxy host), update the sales channel domain: `console sales-channel:update:domain <host>` (with `--previous-domain` to limit it), or `console sales-channel:replace:url --from=… --to=…`.
+5. **Fix the domain if the URL changed.** If the shop no longer runs at the URL devenv used (another port, or a `*.shopware.local` proxy host), update the sales channel domain. For a port or scheme change use `console sales-channel:replace:url <previous-url> <new-url>` (since 6.7.5; changes the one domain whose URL matches exactly). `console sales-channel:update:domain <new-host> [--previous-domain=<old-host>]` replaces only the host and keeps scheme, port, and path; without `--previous-domain` it rewrites every non-headless domain.
 6. **Rebuild what the database doesn't hold:**
 
    ```bash
    shopware-cli project console plugin:refresh
    shopware-cli project console cache:clear
-   shopware-cli project console theme:compile
+   shopware-cli project console theme:compile --sync   # inline even if the database enables async compilation
    shopware-cli project console dal:refresh:index --use-queue
    ```
 
    With OpenSearch enabled, also run `console es:index --no-queue`. Make sure a worker consumes the queued indexing messages (see "Queue, Scheduled Tasks, And Search").
-7. **Align the admin login.** The imported database keeps the old admin users. Put working credentials in `environments.local.admin_api` in the project config, or reset one with `console user:change-password admin`. Otherwise `project admin-api` and `clear-cache` via the API fail.
+7. **Align the admin login.** The imported database keeps the old admin users. Put working credentials in `environments.local.admin_api` in the project config, or reset one with `console user:change-password admin` (it prompts for the password; without a TTY pass `--password`). Otherwise `project admin-api` and `clear-cache` via the API fail.
 8. **Media stays on disk.** Files in `public/media`, `public/thumbnail`, and `files/` are part of the mounted project directory and keep working. If devenv pointed media at another location or remote storage, copy it over or use `project image-proxy`.
 9. **Check mail settings.** If the devenv database came from production, the "Production Data Safety" rules apply before anything sends mail.
 

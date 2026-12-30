@@ -26,19 +26,19 @@ Scan the full affected scope rather than just the first suspicious file:
 - separate frontend repos, composables, SDK loaders, browser storage, client interceptors, and payment UI contracts when they participate in the same flow
 - administration modules, permissions, build compatibility, and app surfaces
 - config, queue, logging, environment-sensitive code, and CI hooks
-- translations and snippet filename conventions when localization is touched
+- translations and snippet filename conventions when localization is touched; region-specific names such as `storefront.en-GB.json` still load in 6.7 and are not a defect
 
 ## Scan Order
 
 Prioritize the highest-risk surfaces first:
 
-If accessibility is the primary review goal, inspect navigation, forms, focus management, modal or offcanvas flows, repeated-card components, and async status messaging before lower-risk storefront detail.
+If accessibility is the primary review goal, inspect navigation, forms, focus management, modal or offcanvas flows, repeated-card components, and async status messaging before lower-risk storefront detail. On 6.6, record the `ACCESSIBILITY_TWEAKS` flag state (off by default) before reporting core markup, because the reworked markup is behind it.
 
 1. security boundaries
-2. ownership or IDOR exposure and state-changing `GET` routes
+2. ownership or IDOR exposure and state-changing `GET` routes; core uses `GET` deliberately for payment finalize, mail confirmation links, and logout, so judge a plugin route by its token or ownership check
 3. payment correctness, webhook authenticity, and finalize authority
 4. cart, checkout, login, account, and recurring renewal hot paths
-5. admin ACL and operational safety
+5. admin ACL and operational safety; the ACL validator does not reject a route without `_acl`, so look for a missing `_acl`, not only a wrong one
 6. cache, invalidation, indexer, queue, and scheduled-task behavior
 7. DAL query shape, migrations, data exposure, and large-instance impact
 8. storefront performance and SEO
