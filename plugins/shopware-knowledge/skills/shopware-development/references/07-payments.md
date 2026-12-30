@@ -110,7 +110,7 @@ The input resolver above is plugin-owned: validate the provider's token format w
 ## Correctness Rules
 
 - Use `validate()` for prepared-payment invariants that exist **before the order does**: cart currency and amount, server-side prepared references, and merchant-account checks. `validate()` runs before the order is persisted, so there is no `orderTransactionId` and no `order_transaction` row yet — a guard on those either dead-codes or blocks every order placement. Bind transaction-scoped invariants in `pay()`, which receives `PaymentTransactionStruct::getOrderTransactionId()`.
-- `validate()` is **not** called on after-order payment flows (`/store-api/handle-payment`, used for retries and payment-method changes when `afterOrderEnabled` is on). Re-assert any security-relevant invariant in `pay()` rather than relying on `validate()` alone.
+- `validate()` is **not** called on `/store-api/handle-payment`, which runs the first payment in a headless checkout and every retry or payment-method change (the change itself goes through `/store-api/order/payment`, which enforces `afterOrderEnabled`). Re-assert any security-relevant invariant in `pay()` rather than relying on `validate()` alone.
 - Key provider operations by `orderTransactionId` or a provider-side unique reference.
 - Persist an operation row before outbound provider calls and back it with unique indexes so retries return the previous result instead of duplicating side effects.
 - Only verified payment handlers, verified callbacks, or reconciliation services may create authoritative local transaction rows or mark payment as successful.
@@ -216,7 +216,7 @@ All five were deprecated in 6.6 and **removed in 6.7.0.0**. New payment plugins 
 - `recurring()`
 - `refund()`
 
-`supports()` gates recurring / refund / partial-refund flows; do not advertise a capability that its hook does not implement.
+`supports()` gates recurring and refund flows (`PaymentHandlerType::RECURRING`, `PaymentHandlerType::REFUND`; a partial refund uses the refund gate); do not advertise a capability that its hook does not implement.
 
 Register with a single DI tag: `shopware.payment.method`. Drop `.sync`, `.async`, `.prepared`, `.recurring`, `.refund` tags.
 
@@ -236,7 +236,7 @@ $paymentMethodData = [
 ];
 ```
 
-If a plugin ships without `technicalName`, 6.7 assigns `temporary_<id>` — you lose stable reference for the method.
+Methods that already exist without `technicalName` get `temporary_<id>` from the 6.7 upgrade migration — you lose a stable reference for the method. Creating a method without it on 6.7 fails validation, because the field is required.
 
 ### SwagPayPal 6.7 Reference Architecture
 
@@ -252,9 +252,9 @@ Source: shopware.com/en/news/optimizing-the-paypal-payment-handler-for-6-7-relea
 
 ### Order `primaryOrderTransaction`
 
-Since 6.7.1, `Order::primaryOrderTransaction` replaces `.transactions.first()`. The migration backfills existing orders. `OrderConverter` still puts the primary first in the collection for BC, but new code should read `order.primaryOrderTransaction`.
+Since 6.7.1, `order.primaryOrderTransaction` (`OrderEntity::getPrimaryOrderTransaction()`) replaces `.transactions.last()`: the primary is the newest transaction, and the migration backfills existing orders that way. Collection order is not a contract; after a payment-method change `.transactions.first()` returns the old transaction.
 
-Same rule for `Order::primaryOrderDelivery`.
+`order.primaryOrderDelivery` replaces `.deliveries.first()`.
 
 Source: release notes 6.7.1, UPGRADE-6.7.md §6.7.1.0.
 
@@ -262,7 +262,7 @@ Source: release notes 6.7.1, UPGRADE-6.7.md §6.7.1.0.
 
 A common failure mode on shipping-quote and cart-preview routes.
 
-- A plugin-defined `sw-cart-token` GET parameter (there is no such platform parameter in core) that overrides the cart token without overriding the context token loads the correct cart items but **evaluates rules against the wrong context**. This surfaces as: only shipping methods available for the calling context are visible, but they are crosschecked against a different cart — producing wrong or missing shipping method options.
+- A plugin-defined `sw-cart-token` GET parameter (core has no parameter of that name; its `/store-api/checkout/cart` route reads a separate `token` parameter that defaults to the context token) that overrides the cart token without overriding the context token loads the correct cart items but **evaluates rules against the wrong context**. This surfaces as: only shipping methods available for the calling context are visible, but they are crosschecked against a different cart — producing wrong or missing shipping method options.
 - The correct pattern: use the `sw-context-token` HTTP header to override the context. Both cart and context resolve consistently from the same token.
 - Never accept cart-token override via query string for state-mutating routes. If a wishlist or shared-cart flow really requires it, document the constraint and gate the route with signed URLs plus expiration.
 
@@ -279,7 +279,7 @@ When duplicate orders appear, trace browser, middleware, proxy, and backend retr
 
 Related: see `15-subscriptions-and-recurring-payments.md` and `16-headless-and-composable-frontends.md` for the multi-repo triangulation pass on this.
 
-Source: matching `CheckoutOrderRoute`, `CartOrderRoute`, and provider operation contract.
+Source: `CartOrderRoute` (Store API), `CheckoutController::order` (Storefront), and the provider operation contract.
 
 ## External API In Cart (Tax, Shipping, Personalization)
 

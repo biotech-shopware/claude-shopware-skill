@@ -10,18 +10,18 @@ Fresh-install-only tests miss this; an upgrade-path test can catch it. Review wh
 
 ## Lifecycle Methods
 
-`Plugin.php` defines exactly seven overridable methods:
+`Plugin.php` defines exactly seven lifecycle hooks:
 
 `install` · `postInstall` · `update` · `postUpdate` · `activate` · `deactivate` · `uninstall`
 
 - **There is no `postActivate()` method.** `PluginPostActivateEvent` exists as an event, but there is nothing to override.
-- `activate()` and `deactivate()` run *before* the state change.
+- `deactivate()` runs *before* any state change. `activate()` runs after the in-process kernel is rebooted with the plugin active, but before `active` is persisted.
 - Fresh install runs `install()` → `postInstall()`. Update runs `update()` → `postUpdate()`. `update()` never runs on a fresh install.
 - Inside `PluginLifecycleService::installPlugin()` the exact order is `install()` → plugin migrations → custom-field XML sync → `postInstall()`. Tables a migration creates **do not exist yet in `install()`**. Seed data that needs them (mail templates, flows, default records) in the migration itself or in `postInstall()`. A migration that inserts mail templates therefore also runs on a fresh install.
 
 ### What Does Not Run On Activate
 
-- **Migrations do not run.** `activatePlugin()` sets `setAutoMigrate(false)` before calling `activate()`, so `runMigrations()` returns at its guard. Same on deactivate and uninstall.
+- **Migrations do not run by default.** `activatePlugin()` sets `setAutoMigrate(false)` before calling `activate()`, so `runMigrations()` returns at its guard unless the plugin re-enables auto-migration there. Deactivate and uninstall never call `runMigrations()`.
 - **Custom-field XML sync does not run.** It happens only on install and update.
 
 Do not rely on activation to apply schema or field changes.
@@ -48,7 +48,7 @@ Two details that change how you debug this:
 
 So a targeted `plugin:update <Name>` will run `update()` without a bump, while the automated paths will not. Use that to force a sync when debugging; do not rely on it in deployment.
 
-**For Composer-managed plugins in `vendor/`, editing `composer.json` is not enough.** The version comes from the resolved package in `composer.lock` — run `composer update` for the new version to be visible at all.
+**For Composer-managed plugins in `vendor/`, editing `composer.json` is not enough.** The version comes from Composer's installed-package data, which changes only on `composer update` or `composer install` — run `composer update` for the new version to be visible at all.
 
 The same applies to the plugin's **name and description** (`extra.label`, `extra.description`). `PluginFinder` takes Composer-managed plugins from Composer's installed-package data. A local copy in `custom/plugins/` wins, but `custom/static-plugins/` path packages are not local copies. After renaming a static plugin, run `composer update <package>` and then `plugin:refresh` before the admin shows the new label.
 
@@ -89,7 +89,7 @@ Related trap: `MigrationStep::isInstallation()` reads the `SHOPWARE_INSTALL` env
 
 ## Fresh Install vs Update — Behavioral Differences
 
-- `install()` syncs custom fields with `deleteMissingXml: false`; `update()` syncs with `deleteMissingXml: true`. The update path **deletes** field sets and fields the plugin previously declared and has since dropped from the XML.
+- Whenever `custom-fields.xml` exists, the sync **deletes** field sets and fields the plugin previously declared and has since dropped from the XML, on install and on update alike. `deleteMissingXml` only covers a removed file: the update path (`true`) then deletes all of the plugin's sets, the install path (`false`) leaves them.
 - A re-install does not run `update()`. `installPlugin()` promotes a pending `upgradeVersion` into `version` first, then runs `install()`.
 - Declarative `custom-fields.xml` at `Resources/config/custom-fields.xml` is available from **6.7.13.0**. Before that, use an installer service called from the lifecycle hooks.
 
@@ -99,15 +99,15 @@ After deploying changed plugin metadata, run `plugin:refresh` before commands th
 
 ```
 plugin:refresh
-plugin:install → plugin:update → plugin:deactivate → plugin:remove
+plugin:install → plugin:update → plugin:deactivate → plugin:uninstall
 theme:compile
 cache clear
 ```
 
 Two gotchas:
 
-- **`plugin:install --activate --refresh` silently skips activation** — it prints "Can not refresh and activate in same request." Run `plugin:refresh` as its own command first.
-- **Cache is not cleared automatically.** Without `-c`, lifecycle commands only print a reminder.
+- **`plugin:install --activate --refresh` skips activation of a plugin it installs in that run** — it prints "Can not refresh and activate in same request." An already-installed inactive plugin is still activated. Run `plugin:refresh` as its own command first.
+- **Cache is not cleared automatically.** Without `-c`, lifecycle commands only print a reminder. `plugin:install` handles `-c` and the reminder only together with `--activate`; `plugin:update:all` has no `-c`.
 
 ## Review Prompts
 

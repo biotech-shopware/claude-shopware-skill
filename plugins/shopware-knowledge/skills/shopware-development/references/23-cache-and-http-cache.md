@@ -8,12 +8,13 @@ Resolve installed `shopware/core`/`shopware/storefront` versions and active flag
 
 Shopware batches cache-tag invalidations by default in 6.7 (immediate in 6.6 unless configured).
 
-The config key changed between majors — using the 6.6 name on 6.7 fails config validation with "Unrecognized option":
+The config key changed — using the 6.6 name on 6.7 fails config validation with "Unrecognized option":
 
 | Version | Key | Type | Default |
 | --- | --- | --- | --- |
-| 6.6 | `shopware.cache.invalidation.delay` | integer seconds | `0` (delayed invalidation **off**) |
-| 6.7 | `shopware.cache.invalidation.delay_enabled` | boolean | `true` (delayed invalidation **on**) |
+| 6.6 | `shopware.cache.invalidation.delay` | integer; only `> 0` is evaluated, it is not a duration | `0` (delayed invalidation **off**) |
+| 6.7.0–6.7.1 | none | — | no toggle, always delayed |
+| 6.7.2+ | `shopware.cache.invalidation.delay_enabled` | boolean | `true` (delayed invalidation **on**); core sets `false` for `APP_ENV=dev` and `test` |
 
 Delayed invalidation requires the `shopware.invalidate_cache` scheduled task to be running. Its cadence is a **separate** setting from the delay flag — see the interval section below; do not conflate them.
 
@@ -31,7 +32,7 @@ Sources: [6.7.15.1 configuration tree](https://github.com/shopware/shopware/blob
 - **Opt-in and experimental:** `default: false` at 6.7.15.1. Inspect the deployed flag, route attributes, policies, and proxy config; do not infer enabled state from upgrade plans.
 - Store API caching requires `CACHE_REWORK` (or the next-major flag); `_httpCache` alone is not sufficient in the legacy path. Route coverage changes by patch, so inspect the actual route rather than relying on a fixed endpoint count.
 - `CACHE_REWORK`, `PERFORMANCE_TWEAKS`, or the next-major flag suppress legacy cart-filled/logged-in invalidation states. Only `CACHE_REWORK`/next-major selects the new Store API/policy branch and hash-mismatch guard; `PERFORMANCE_TWEAKS` alone does not.
-- Under those hash-optimization branches, rule IDs are selected using resolved rule areas (default `RuleAreas::PRODUCT_AREA`), not a universal list of price-only rules. Extend `ResolveCacheRelevantRuleIdsExtension` or the relevant rule's `RuleAreas` metadata when another area changes shared content.
+- Under those hash-optimization branches, rule IDs are selected using resolved rule areas (default `RuleAreas::PRODUCT_AREA`), not a universal list of price-only rules. Subscribe to the `ResolveCacheRelevantRuleIdsExtension` extension point (`cache-response.resolve-rule-areas.pre` / `.post`; the class is final), or flag the rule association with `RuleAreas`, when another area changes shared content.
 
 Sources: [feature declarations](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Core/Framework/Resources/config/packages/feature.yaml), `CacheResponseSubscriber::setResponseCache`, and `CacheHeadersService::buildCacheHash` linked below.
 
@@ -82,42 +83,42 @@ Source: release notes 6.7.6.
 
 All `Cached<Foo>Route` Store-API decorators are deleted in 6.7.0. Caching now happens via HTTP cache policies (6.7.6+) or route attributes. Do not scaffold new `Cached*Route` classes; do not extend the removed ones.
 
-Source: release notes 6.7.0.
+Source: UPGRADE-6.7.md, 6.7.0.0 Upgrade Guide (Cache Rework).
 
 ## ESI Header And Footer
 
 6.7.0 renders header and footer through Symfony ESI.
 
-- New route names: `frontend.header`, `frontend.footer`. Paths: `/_esi/global/header` and `/_esi/global/footer` (the paths changed in 6.7.1; 6.7.0 used `/header` and `/footer`).
-- New entry templates: `@Storefront/storefront/layout/header.html.twig` and `.../footer.html.twig`.
+- Route names: `frontend.header`, `frontend.footer` (already present in 6.6.10.x behind the `cache_rework` flag). Paths: `/_esi/global/header` and `/_esi/global/footer` (the paths changed in 6.7.1; 6.7.0 used `/header` and `/footer`).
+- Entry templates: `@Storefront/storefront/layout/header.html.twig` and `.../footer.html.twig` (also present in 6.6.10.x, used there only with `cache_rework`).
 - New blocks in `base.html.twig`: `base_esi_header`, `base_esi_footer`.
 - ESI render errors now throw; they were silently swallowed before.
 - Requires ESI support in the reverse proxy (Symfony HttpCache, Nginx SSI/ESI, or Varnish). Configure `/_esi/global/header` and `/_esi/global/footer` in the proxy.
 
-Extension pattern: extend `header.html.twig` / `footer.html.twig` directly. Pass extra data via `StorefrontRenderEvent` or the `headerParameters` merge, not inline `base.html.twig` block overrides (those blocks are now empty).
+Extension pattern: extend `header.html.twig` / `footer.html.twig` directly. Pass extra data via `StorefrontRenderEvent` or the `headerParameters` merge, not inline `base.html.twig` block overrides (those blocks moved to the header and footer templates).
 
-Source: release notes 6.7.0, UPGRADE-6.7.md §6.7.0.1.
+Source: UPGRADE-6.7.md, 6.7.0.0 Upgrade Guide and §6.7.0.1.
 
 ## Varnish, Fastly, WebScale
 
 External HTTP-cache plugins hook the Shopware cache-tag system.
 
-- WebScale, Fastly, and similar plugins clear tags to their proxy — they do not clear Varnish directly.
-- Never confuse `cluster_setup` (Symfony cache clustering across nodes) with HTTP cache. They are separate systems.
-- The Symfony HttpCache app inside Shopware and an external reverse proxy in front of it can both cache. Tag invalidation must reach both.
+- WebScale and similar plugins, and core's Fastly gateway, clear tags to their proxy — they do not clear Varnish directly.
+- Never confuse `shopware.deployment.cluster_setup` with HTTP cache. It is a multi-node deployment flag (no filesystem cache deletion, no plugin Composer changes, no update through the Administration), not a cache layer.
+- With `shopware.http_cache.reverse_proxy.enabled: true` the built-in HTTP cache is bypassed and Shopware only tags responses and purges the proxy. Both layers cache only when an external cache sits in front without that setting; tag invalidation must then reach both.
 - Nitro (Nuxt), Varnish/Fastly at the edge, and Shopware's own Symfony cache are three separate cache layers when a headless storefront sits in front. Invalidating one does not invalidate the others.
 
 ## Invalidation Cost Is Real
 
 A broad purge can create an origin miss burst; measure purge volume, cache hit rate, and origin latency instead of treating a private deployment's key count or delay as a universal threshold.
 
-- Batch: keep delayed invalidation enabled in production (`delay_enabled: true` on 6.7, `delay > 0` on 6.6) so many small writes coalesce into one purge.
+- Batch: keep delayed invalidation enabled in production (`delay_enabled: true` on 6.7.2+, `delay > 0` on 6.6) so many small writes coalesce into one purge.
 - Target tags to the changed dependencies. When complete invalidation really is required, batch to the provider's limits without silently dropping tags; plan for warm-up/origin capacity.
 - Observe: alert on edge-purge count and origin request-rate step-changes; correlate with admin activity.
 
 ## `NavigationRoute` Cache Key Event
 
-`NavigationRoute` caches category level per sales channel in 6.7.
+`NavigationRoute` caches the main-navigation category levels per sales channel since 6.7.3.0.
 
 - If a plugin changes cached category-level output by customer group, B2B context, or feature flag not already in the key, use `\Shopware\Core\Content\Category\Event\CategoryLevelLoaderCacheKeyEvent` to add that input or bypass this cache. Note `Category\Event\`, not `Category\SalesChannel\`; a wrong FQCN may register without ever receiving the dispatched event.
 - Demonstrate different output sharing the same root/depth/sales-channel/language key before claiming stale or leaked navigation. Changes outside this cached loader may require a different cache boundary.
@@ -129,7 +130,7 @@ Source: [CachedDefaultCategoryLevelLoader::getCacheKey](https://github.com/shopw
 Cache invalidation runs on a scheduled task (`InvalidateCacheTask`) that must actually execute.
 
 - Production must run CLI workers with explicit transports and a failure queue. Do not rely on the admin worker.
-- Interval default is 5 minutes on 6.7 (was 20 seconds on 6.6). If you customize it, run the scheduled task at the same or faster cadence.
+- Interval default is 5 minutes on 6.7 (was 20 seconds on 6.6 unless the `cache_rework` flag was on). If you customize it, run the scheduled task at the same or faster cadence.
 - Choose and test Elasticsearch outage behavior deliberately. `SHOPWARE_ES_THROW_EXCEPTION` trades visible failure against database fallback load; it already defaults to `1` in the 6.7.15.1 Elasticsearch package. Do not describe re-setting it as an additional hardening step.
 
 Source: [InvalidateCacheTask::getDefaultInterval](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Core/Framework/Adapter/Cache/InvalidateCacheTask.php). Scheduler cadence and transport consumers must both support the chosen interval.
@@ -139,4 +140,4 @@ Source: [InvalidateCacheTask::getDefaultInterval](https://github.com/shopware/sh
 - [HttpCacheKeyGenerator::generate/addCookies](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Core/Framework/Adapter/Cache/Http/HttpCacheKeyGenerator.php), [HttpCacheVariantHeaders::HEADERS](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Core/Framework/Adapter/Cache/Http/HttpCacheVariantHeaders.php), and [CacheHeadersService](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Core/Framework/Adapter/Cache/Http/CacheHeadersService.php).
 - [CacheResponseSubscriber](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Core/Framework/Adapter/Cache/Http/CacheResponseSubscriber.php), [CachePolicyProvider::getPolicy](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Core/Framework/Adapter/Cache/Http/CachePolicyProvider.php), and [default policies](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Core/Framework/Resources/config/packages/shopware.yaml).
 - [CacheRelevantRulesResolver](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Core/Framework/Adapter/Cache/Http/CacheRelevantRulesResolver.php), [HttpCacheCookieEvent](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Core/Framework/Adapter/Cache/Event/HttpCacheCookieEvent.php), and [hash-validation regression cases](https://github.com/shopware/shopware/blob/v6.7.15.1/tests/unit/Core/Framework/Adapter/Cache/Http/CacheResponseSubscriberTest.php) (`testCacheHashValidation`).
-- [6.7 upgrade guide](https://github.com/shopware/shopware/blob/v6.7.15.1/UPGRADE-6.7.md) for removed/deprecated cache symbols and ESI changes; [Elasticsearch defaults](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Elasticsearch/Resources/config/packages/elasticsearch.yaml).
+- [6.7 upgrade guide](https://github.com/shopware/shopware/blob/v6.7.15.1/UPGRADE-6.7.md) for the cache rework and ESI changes; [6.7 release notes](https://github.com/shopware/shopware/blob/v6.7.15.1/RELEASE_INFO-6.7.md) (6.7.6.0) for deprecated cache symbols; [Elasticsearch defaults](https://github.com/shopware/shopware/blob/v6.7.15.1/src/Elasticsearch/Resources/config/packages/elasticsearch.yaml).

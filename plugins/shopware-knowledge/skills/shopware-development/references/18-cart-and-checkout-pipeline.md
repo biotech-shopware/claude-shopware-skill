@@ -27,14 +27,13 @@ Example patterns:
 // Bad: repository calls inside process() for every line item
 public function process(CartDataCollection $data, Cart $original, Cart $toCalculate, SalesChannelContext $context, CartBehavior $behavior): void
 {
-    foreach ($original->getLineItems() as $lineItem) {
+    foreach ($toCalculate->getLineItems()->filterType(LineItem::PRODUCT_LINE_ITEM_TYPE) as $lineItem) {
         $product = $this->productRepository->search(
             new Criteria([$lineItem->getReferencedId()]),
             $context->getContext()
         )->first();
 
         $lineItem->setLabel($product?->getName() ?? $lineItem->getLabel());
-        $toCalculate->add($lineItem);
     }
 }
 ```
@@ -60,13 +59,15 @@ public function process(CartDataCollection $data, Cart $original, Cart $toCalcul
     /** @var EntityCollection<ProductEntity> $products */
     $products = $data->get('my-plugin.products') ?? new ProductCollection();
 
-    foreach ($original->getLineItems() as $lineItem) {
+    // ProductCartProcessor (priority 5000) has already added the product items to $toCalculate.
+    foreach ($toCalculate->getLineItems()->filterType(LineItem::PRODUCT_LINE_ITEM_TYPE) as $lineItem) {
         $product = $products->get($lineItem->getReferencedId());
         $lineItem->setLabel($product?->getName() ?? $lineItem->getLabel());
-        $toCalculate->add($lineItem);
     }
 }
 ```
+
+Do not call `$toCalculate->add()` for line items another processor owns. `LineItemCollection::add()` on an id that is already in the cart adds the quantities together, so re-adding the product items doubles their quantity on every calculation. Call `add()` only for your plugin's own line-item type, and register the processor with a tag priority below `ProductCartProcessor` when it reads product items from `$toCalculate`.
 
 Do not add `$criteria->addFields([...])` here. `addFields()` switches the read into partial mode, and the hydrator then returns `PartialEntity` (an `ArrayEntity`) instead of `ProductEntity`. `PartialEntity` has no `__call` and no getters, so `$product?->getName()` throws `Error: Call to undefined method` on every recalculation that finds a product — on the cart hot path.
 
@@ -74,7 +75,7 @@ If you do need partial reads, access values with `$product?->get('name')` and dr
 
 ## Processor Ordering and Recalculation
 
-- Processor order matters because price and delivery totals are recalculated after each processor.
+- Processor order matters because the cart amount (line-item prices plus the shipping costs of deliveries already on the cart) is recalculated after each processor. Deliveries themselves are built once, by `DeliveryProcessor` (priority -5000).
 - Do not assume your processor runs last unless you control the tag priority and have verified the interaction.
 - Keep shipping, promotion, and custom-fee interactions explicit. If your processor changes line item price definitions, check delivery and promotion fallout.
 - If the processor depends on data from another processor, document the priority dependency instead of relying on container order luck.
@@ -112,8 +113,8 @@ $lineItem = $this->lineItemFactoryRegistry->create([
 
 ### Cart Errors Must Survive Recalculation And Reach The Page
 
-- **`Error::isPersistent()` defaults to `true`; keep it.** The cart is recalculated several times in one request, and `Processor` carries over only `getErrors()->getPersistent()` from the original cart. A warning that returns `false` disappears on the next recalculation, before the page renders. "Persistent" does not mean stored with the cart; it means it survives recalculation.
-- **Controllers must forward the errors.** Core's storefront cart actions (including adding a promotion code) end in `traceErrors()`, which calls `StorefrontController::addCartErrors($cart, …)` to turn cart errors into flash messages. A custom controller that changes the cart and redirects without calling `addCartErrors()` drops every warning its processors raised.
+- **`Error::isPersistent()` defaults to `true`; keep it.** The cart is recalculated several times in one request, and `Processor` carries over only `getErrors()->getPersistent()` from the original cart. A warning that returns `false` and is raised only once disappears on the next recalculation, before the page renders; return `false` only for errors your code raises again on every calculation. "Persistent" does not mean stored with the cart; it means it survives recalculation.
+- **Controllers must forward the errors.** Core's storefront cart actions (including adding a promotion code) end in `traceErrors()`, which calls `StorefrontController::addCartErrors($cart, …)` to turn cart errors into flash messages. A custom controller that changes the cart and redirects without calling `addCartErrors()` drops the one-off warnings raised during that request.
 
 ## Delivery, Shipping, and Promotion Interactions
 
@@ -121,7 +122,7 @@ $lineItem = $this->lineItemFactoryRegistry->create([
 - If you add discounts, credits, or fees, verify shipping costs, free-shipping thresholds, promotion stacking, and tax behavior.
 - Do not branch shipping or promotion logic on translated labels or storefront-only presentation state.
 - Keep shipping-method technical names stable across config and migration changes.
-- **Cart-wide promotions only see stackable product line items.** `CartScopeDiscountPackager` filters on `type === product && isStackable()`. A product line item built by hand (tests, fixtures, imports, plugin add-to-cart code) without `setStackable(true)` is skipped silently. The storefront line-item factory sets it.
+- **Cart-wide promotions only see stackable product line items.** `CartScopeDiscountPackager` filters on `type === product && isStackable()`. A product line item built by hand (tests, fixtures, imports, plugin add-to-cart code) without `setStackable(true)` is skipped silently. Core's `ProductLineItemFactory` sets it.
 - **`calculatedCheapestPrice->hasRange()` is not only about tier prices.** `CheapestPriceContainer` sets it when any variant's price differs from the cheapest one **or** a price is tiered. A product family whose variants simply cost different amounts is a "range". Code that treats `hasRange()` as "has advanced prices" skips whole variant families.
 
 Example patterns:
@@ -151,7 +152,7 @@ public function process(CartDataCollection $data, Cart $original, Cart $toCalcul
 - Do not assume a cart snapshot is authoritative forever. Recalculate from the current sales-channel context when payment, shipping, currency, or rules may have changed.
 - Keep the boundary between cart calculation and order persistence explicit. Do not mutate finished orders from casual cart helpers.
 - When a renewal or post-order edit reconstructs a cart, re-run the real calculation path instead of patching totals manually.
-- **Keep `priceDefinition` when rebuilding a cart from stored data** (abandoned-cart restore, cart copy, reorder). `ProductCartProcessor` sets the definition for product line items on every calculation, but custom line items (bundle discounts, fees, credits) often receive theirs only when first added. Stripping it leaves those items without a price, and the owning processor may crash on them.
+- **Keep `priceDefinition` when rebuilding a cart from stored data** (abandoned-cart restore, cart copy, reorder). `ProductCartProcessor` rebuilds a missing definition for product line items (it treats them as incomplete and reloads the product), but custom line items (bundle discounts, fees, credits) often receive theirs only when first added. Stripping it leaves those items without a price, and the owning processor may crash on them.
 
 ## Hot-Path Red Lines
 
@@ -201,17 +202,17 @@ Source: UPGRADE-6.7.md §6.7.2.0.
 
 ### `FilterableInterface` For Filtered Price Definitions
 
-From 6.7.4, price definitions that participate in promotion filtering must implement `\Shopware\Core\Checkout\Cart\Price\Struct\FilterableInterface` and provide `getFilter(): ?Rule`.
+Since 6.7.4, price definitions that participate in promotion filtering should implement `\Shopware\Core\Checkout\Cart\Price\Struct\FilterableInterface` explicitly and provide `getFilter(): ?Rule`; 6.8 requires it. The interface already exists in 6.6.
 
 The consumers are the promotion calculator and discount packagers, not every cart processor.
 
-Without the interface, custom price definitions are silently excluded from filter operations.
+Without the interface, the cart-scope packager and the promotion calculator ignore the definition's filter, so the discount applies unfiltered. `AdvancedPackageRules` still accepts a duck-typed `getFilter()` until 6.8.
 
 Source: UPGRADE-6.7.md §6.7.4.0.
 
 ### Order `primaryOrderDelivery` And `primaryOrderTransaction`
 
-Since 6.7.1, `Order::primaryOrderDelivery` and `Order::primaryOrderTransaction` replace `.deliveries.first()` and `.transactions.first()`. Migration backfills existing orders. `OrderConverter` still puts the primary first in the collection for BC — but new code should use the explicit primary references in Twig and PHP.
+Since 6.7.1, `order.primaryOrderDelivery` and `order.primaryOrderTransaction` replace `.deliveries.first()` and `.transactions.last()`. Migration backfills existing orders. `OrderConverter` still puts the primary delivery first in the collection for BC; transactions are not reordered, and the primary is the newest one — new code should use the explicit primary references in Twig and PHP.
 
 Source: release notes 6.7.1, UPGRADE-6.7.md §6.7.1.0.
 
@@ -228,9 +229,9 @@ Source: release notes 6.7.7.
 
 A common failure on shipping-quote, cart-preview, and configurator routes.
 
-- A plugin-defined `sw-cart-token` GET parameter (not a Shopware platform feature) that overrides the cart token without overriding the context token loads the correct cart but evaluates rules against the wrong context.
+- A plugin-defined `sw-cart-token` GET parameter (not a Shopware platform feature; core's `/store-api/checkout/cart` route has its own `token` parameter) that overrides the cart token without overriding the context token loads the correct cart but evaluates rules against the wrong context.
 - Symptom: only shipping methods for the calling context are visible, cross-checked against a possibly different cart, producing wrong or missing shipping options.
-- Correct pattern: use the `sw-context-token` HTTP header to override the context. Cart and context resolve consistently from the same token.
+- Correct pattern: on Store API routes, send the `sw-context-token` HTTP header so cart and context resolve from the same token. Storefront routes take the token from the session and overwrite that header.
 - If a wishlist / shared-cart flow really requires a separate cart token, gate the route with signed URLs plus expiration; do not accept cart-token override via query string for state-mutating routes.
 
 Full details in `07-payments.md`.
