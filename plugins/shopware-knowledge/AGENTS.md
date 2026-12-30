@@ -3,9 +3,8 @@
 ## Ownership
 
 - `skills/shopware-development/`: runtime-neutral, self-contained instructions and examples. Keep platform invocation and installation outside it.
-- `knowledge-index.json`: stable topic IDs, applicability, feature flags, and evidence. Regenerate with `python3 scripts/build_knowledge_index.py` from the repository root.
-- `docs/maintenance/`: preservation decisions, correction rationale, validation results, and future retrieval design; not installed with the skill.
-- `eval/`: fixed defect cases and valid controls. A static assertion is not a model behavior test.
+- `docs/maintenance/`: source verification, correction rationale and eval results. `docs/maintenance/README.md` lists which files are a frozen record of the 0.10.0 preparation. Not installed with the skill.
+- `eval/`: fixed defect cases and valid controls, with a scored runner for Claude Code and a manual runner for Codex. See `eval/README.md`.
 
 Preserve business invariants. Before changing a rule, record the failure it addresses, matching source evidence, and regression case. Do not add private project details, feedback provenance, personal paths, or unsupported universal thresholds.
 
@@ -14,14 +13,12 @@ Preserve business invariants. Before changing a rule, record the failure it addr
 From the repository root:
 
 ```bash
-python3 scripts/build_knowledge_index.py --check
-python3 scripts/validate_skill_pack.py
-python3 scripts/preservation.py
 python3 -m unittest discover -s plugin-tests/shopware-knowledge -p 'test_*.py'
-git diff --check
+python3 scripts/validate_skill_pack.py
+claude plugin validate plugins/shopware-knowledge --strict
 ```
 
-Use the host `agent-skills-export` with validation dependencies installed; missing validators are failures. Export and runtime discovery are separate gates. Run host version, marketplace, issue-template, and link checks when preparing the upstream patch.
+The validator checks structure only: links and heading anchors, that every reference can be reached from `SKILL.md`, the description budget, the bundled license and private-path hygiene. It does not test model behavior or whether a rule matches Shopware source. For behavior, run the scored cases in `eval/`. For facts, check the statement against the installed source or a matching stable core tag and record it in `docs/maintenance/source-verification.md`.
 
 ## Review Cadence
 

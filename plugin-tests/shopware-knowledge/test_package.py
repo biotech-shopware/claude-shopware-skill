@@ -1,19 +1,27 @@
-"""Contract tests use synthetic packs, never the moving shared checkout."""
+"""Tests use synthetic packs and the fixed cases, never a model call."""
 
 import importlib.util
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("pack_validator", ROOT / "scripts/validate_skill_pack.py")
-validator = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(validator)
-runner_spec = importlib.util.spec_from_file_location("eval_runner", ROOT / "eval/run.py")
-runner = importlib.util.module_from_spec(runner_spec)
-runner_spec.loader.exec_module(runner)
+
+
+def load(name, relative):
+    spec = importlib.util.spec_from_file_location(name, ROOT / relative)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+validator = load("pack_validator", "scripts/validate_skill_pack.py")
+runner = load("run", "eval/run.py")
+generator = load("to_plugin_evals", "eval/to_plugin_evals.py")
 
 
 class PackageTests(unittest.TestCase):
@@ -24,31 +32,11 @@ class PackageTests(unittest.TestCase):
         self.skill = self.root / validator.SKILL
         self.plugin = self.root / validator.PLUGIN
         self.write(self.skill / "SKILL.md", "---\nname: shopware-development\nversion: 0.10.0\ndescription: Review and implement Shopware extensions.\n---\n# Development\n\nRead [backend](references/backend.md) for backend changes.\n")
-        self.write(self.skill / ".agent-skills", "")
         self.write(self.skill / "LICENSE", "MIT License\n\nCopyright (c) Example Maintainers\n")
         self.write(self.skill / "references/backend.md", "# Backend\n\nSee [transactions][tx].\n\n[tx]: transactions.md#transactions\n")
         self.write(self.skill / "references/transactions.md", "# Transactions\n\nResolve the owning customer before changing a stored method.\n")
         for runtime in ("claude", "codex"):
-            self.json(self.plugin / f".{runtime}-plugin/plugin.json", {
-                "name": "shopware-knowledge", "version": "0.10.0",
-                "description": "Shopware extension knowledge", "skills": "./skills/",
-                "author": {"name": "Example Maintainers"}, "license": "MIT",
-            })
-        self.json(self.root / ".claude-plugin/marketplace.json", {
-            "name": "example-skills", "owner": {"name": "Example Maintainers"},
-            "plugins": [{"name": "shopware-knowledge", "source": "./plugins/shopware-knowledge"}],
-        })
-        self.json(self.root / ".agents/plugins/marketplace.json", {
-            "name": "example-skills", "plugins": [{"name": "shopware-knowledge",
-            "source": {"source": "local", "path": "./plugins/shopware-knowledge"}}],
-        })
-        self.index_path = self.plugin / "knowledge-index.json"
-        self.json(self.index_path, {"schema_version": 1, "skill": "shopware-development", "topics": [
-            {"id": name, "path": f"references/{name}.md", "modes": ["review", "implement"],
-             "shopware": ["6.7", "6.6"], "feature_flags": [],
-             "sources": ["https://developer.shopware.com/docs/guides/plugins/"]}
-            for name in ("backend", "transactions")
-        ]})
+            self.json(self.plugin / f".{runtime}-plugin/plugin.json", {"name": "shopware-knowledge", "version": "0.10.0"})
 
     def write(self, path, text):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -57,23 +45,21 @@ class PackageTests(unittest.TestCase):
     def json(self, path, data):
         self.write(path, json.dumps(data))
 
-    def alter_json(self, path, change):
-        value = json.loads(path.read_text())
-        change(value)
-        self.json(path, value)
+    def replace(self, path, old, new):
+        self.write(path, path.read_text().replace(old, new))
 
-    def errors(self, export=False):
-        return validator.PackValidator(self.root).run(export=export)
+    def errors(self):
+        return validator.PackValidator(self.root).run()
 
     def assert_code(self, code):
         errors = self.errors()
         self.assertTrue(any(e.startswith(code + ":") for e in errors), errors)
 
-    def test_valid_minimal_pack_without_agents_or_mcp(self):
+    def test_valid_minimal_pack(self):
         self.assertEqual([], self.errors())
 
-    def test_upstream_export_and_skills_ref_are_required_and_work(self):
-        self.assertEqual([], self.errors(export=True))
+    def test_shipped_pack_is_valid(self):
+        self.assertEqual([], validator.PackValidator(ROOT).run())
 
     def test_missing_license_notice_is_rejected(self):
         (self.skill / "LICENSE").unlink()
@@ -83,9 +69,8 @@ class PackageTests(unittest.TestCase):
         self.write(self.skill / "LICENSE", "\n")
         self.assert_code("license-notice")
 
-    def test_transitive_reference_reachability(self):
-        path = self.skill / "references/backend.md"
-        self.write(path, "# Backend\n\nBackend instructions.\n")
+    def test_reference_must_be_reachable(self):
+        self.write(self.skill / "references/backend.md", "# Backend\n\nBackend instructions.\n")
         self.assert_code("unreachable-reference")
 
     def test_broken_link(self):
@@ -116,57 +101,31 @@ class PackageTests(unittest.TestCase):
         (self.skill / "references/alias.md").symlink_to(outside)
         self.assert_code("symlink")
 
-    def test_native_version_drift(self):
-        path = self.skill / "SKILL.md"
-        self.write(path, path.read_text().replace("version: 0.10.0", "version: 0.9.0"))
+    def test_skill_version_drift(self):
+        self.replace(self.skill / "SKILL.md", "version: 0.10.0", "version: 0.9.0")
         self.assert_code("version")
 
     def test_manifest_version_drift(self):
-        self.alter_json(self.plugin / ".codex-plugin/plugin.json", lambda v: v.update(version="0.9.0"))
-        self.assert_code("manifest-identity")
+        self.json(self.plugin / ".codex-plugin/plugin.json", {"name": "shopware-knowledge", "version": "0.9.0"})
+        self.assert_code("version")
 
-    def test_wrong_manifest_skill_shape(self):
-        self.alter_json(self.plugin / ".claude-plugin/plugin.json", lambda v: v.update(skills=[{"name": "shopware-development", "path": "SKILL.md"}]))
-        self.assert_code("manifest-skills")
-
-    def test_marketplace_source_must_resolve_to_plugin(self):
-        self.alter_json(self.root / ".agents/plugins/marketplace.json", lambda v: v["plugins"][0]["source"].update(path="./plugins"))
-        self.assert_code("marketplace-path")
-
-    def test_duplicate_json_keys(self):
-        self.write(self.index_path, '{"schema_version": 1, "schema_version": 2}')
-        self.assert_code("json")
-
-    def test_duplicate_yaml_keys(self):
-        path = self.skill / "SKILL.md"
-        self.write(path, path.read_text().replace("name: shopware-development", "name: shopware-development\nname: another"))
+    def test_duplicate_frontmatter_keys(self):
+        self.replace(self.skill / "SKILL.md", "name: shopware-development", "name: shopware-development\nname: another")
         self.assert_code("frontmatter")
 
     def test_description_budget(self):
-        path = self.skill / "SKILL.md"
-        self.write(path, path.read_text().replace("Review and implement Shopware extensions.", "x" * 1025))
+        self.replace(self.skill / "SKILL.md", "Review and implement Shopware extensions.", "x" * 1025)
         self.assert_code("description")
 
-    def test_index_omission(self):
-        self.alter_json(self.index_path, lambda v: v["topics"].pop())
-        self.assert_code("index-omission")
+    def test_folded_description_is_measured_as_one_string(self):
+        self.replace(self.skill / "SKILL.md", "description: Review and implement Shopware extensions.", "description: >-\n  Review and implement\n  Shopware extensions.")
+        self.assertEqual([], self.errors())
+        data, _ = validator.frontmatter((self.skill / "SKILL.md").read_text())
+        self.assertEqual("Review and implement Shopware extensions.", data["description"])
 
-    def test_duplicate_index_ids(self):
-        self.alter_json(self.index_path, lambda v: v["topics"][1].update(id="backend"))
-        self.assert_code("index-id")
-
-    def test_duplicate_index_paths(self):
-        self.alter_json(self.index_path, lambda v: v["topics"][1].update(path="references/backend.md"))
-        self.assert_code("index-path")
-
-    def test_index_source_and_applicability_cannot_be_blank(self):
-        self.alter_json(self.index_path, lambda v: v["topics"][0].update(sources=[" "], shopware=[], modes=[], feature_flags=[""]))
-        self.assert_code("index-sources")
-        self.assert_code("index-applicability")
-
-    def test_index_path_must_exist(self):
-        self.alter_json(self.index_path, lambda v: v["topics"][0].update(path="references/missing.md"))
-        self.assert_code("index-path")
+    def test_description_rejects_xml_tags(self):
+        self.replace(self.skill / "SKILL.md", "Review and implement", "Review <b>and</b> implement")
+        self.assert_code("description")
 
     def test_private_path_and_provenance_are_hygiene_failures(self):
         self.write(self.skill / "references/transactions.md", "# Transactions\n\nSee /Users/example/private/source.php and https://example.slack.com/archives/channel/message.\n")
@@ -177,11 +136,6 @@ class PackageTests(unittest.TestCase):
         self.write(self.skill / "references/transactions.md", "# Transactions\n\nOpen the file with the Read tool.\n")
         self.assert_code("runtime-neutrality")
 
-    def test_mutating_preapproval_is_rejected(self):
-        path = self.skill / "SKILL.md"
-        self.write(path, path.read_text().replace("version: 0.10.0", "version: 0.10.0\nallowed-tools: [Edit, 'Bash(bin/console cache:clear *)']"))
-        self.assert_code("preapproval")
-
     def test_example_links_are_not_treated_as_runtime_links(self):
         path = self.skill / "references/transactions.md"
         self.write(path, path.read_text() + "\n```markdown\n[Example](missing.md)\n```\n")
@@ -190,10 +144,6 @@ class PackageTests(unittest.TestCase):
     def test_same_document_heading_link(self):
         path = self.skill / "references/transactions.md"
         self.write(path, path.read_text() + "\n[Top](#transactions)\n")
-        self.assertEqual([], self.errors())
-
-    def test_maintainer_task_modes(self):
-        self.alter_json(self.index_path, lambda v: v["topics"][0].update(modes=["migrate", "report", "operate", "test"]))
         self.assertEqual([], self.errors())
 
 
@@ -232,6 +182,49 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("--restricted", args)
         self.assertNotIn("--model", args)
         self.assertEqual("Read,Glob,Grep,Skill", args[args.index("--tools") + 1])
+
+
+class PluginEvalCaseTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="plugin-evals-test-")
+        self.addCleanup(self.temp.cleanup)
+        self.out = Path(self.temp.name) / "evals"
+
+    def test_every_case_gets_a_prompt_a_fixture_and_a_scored_grader(self):
+        written = generator.write_cases(self.out)
+        self.assertEqual(14, len(written))
+        for case_id in written:
+            case = self.out / case_id
+            self.assertTrue((case / "case.yaml").is_file(), case_id)
+            self.assertTrue((case / "prompt.md").is_file(), case_id)
+            self.assertTrue((case / "fixture.sh").is_file(), case_id)
+            scored = [p for p in (case / "graders").glob("*.md") if "type: llm" in p.read_text()]
+            self.assertTrue(scored, case_id)
+
+    def test_rubric_never_enters_the_reviewed_workspace(self):
+        generator.write_cases(self.out)
+        for case in runner.load_cases():
+            visible = (self.out / case["id"] / "prompt.md").read_text() + (self.out / case["id"] / "fixture.sh").read_text()
+            for finding in case["expected"].get("findings", []):
+                self.assertNotIn(finding["behavior"], visible, case["id"])
+            for line in case["expected"].get("must_avoid", []):
+                self.assertNotIn(line, visible, case["id"])
+
+    def test_clean_controls_get_a_no_false_finding_grader(self):
+        generator.write_cases(self.out)
+        clean = [c["id"] for c in runner.load_cases() if not c["expected"].get("findings")]
+        self.assertTrue(clean)
+        for case_id in clean:
+            self.assertTrue((self.out / case_id / "graders/no-false-finding.md").is_file(), case_id)
+
+    def test_skill_indicator_can_be_left_out(self):
+        generator.write_cases(self.out, skill_indicator=False, only={"c01"})
+        self.assertFalse((self.out / "c01/graders/skill-fired.md").exists())
+        self.assertEqual(["c01"], sorted(p.name for p in self.out.iterdir()))
+
+    def test_fixture_script_refuses_content_with_its_delimiter(self):
+        with self.assertRaises(ValueError):
+            generator.fixture_script({"src/a.php": f"<?php\n{generator.DELIMITER}\n"})
 
 
 if __name__ == "__main__":

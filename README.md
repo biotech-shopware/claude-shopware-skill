@@ -6,14 +6,14 @@ This branch prepares **shopware-knowledge 0.10.0** for review and integration in
 
 Review: [source preparation #5](https://github.com/biotech-shopware/claude-shopware-skill/pull/5) and [upstream contribution #203](https://github.com/shopwareLabs/ai-coding-tools/pull/203). The upstream contribution targets `main`; installation below uses the source review branch until maintainer acceptance.
 
-## Install the Review Branch
+## Install the Development Branch
 
 ### Claude Code CLI and Code Sessions in the Desktop App
 
 Register the branch marketplace once, then install its plugin:
 
 ```text
-/plugin marketplace add biotech-shopware/claude-shopware-skill#ai-tooling-refactoring
+/plugin marketplace add biotech-shopware/claude-shopware-skill#dev
 /plugin install shopware-knowledge@biotech-shopware-skills
 ```
 
@@ -22,7 +22,7 @@ Invoke `/shopware-knowledge:shopware-development <task>`; when unique, the unqua
 For an isolated local preview:
 
 ```bash
-git clone --branch ai-tooling-refactoring https://github.com/biotech-shopware/claude-shopware-skill.git
+git clone --branch dev https://github.com/biotech-shopware/claude-shopware-skill.git
 cd claude-shopware-skill
 claude --plugin-dir ./plugins/shopware-knowledge
 ```
@@ -32,7 +32,7 @@ claude --plugin-dir ./plugins/shopware-knowledge
 With a Codex version supporting plugins:
 
 ```bash
-codex plugin marketplace add biotech-shopware/claude-shopware-skill --ref ai-tooling-refactoring
+codex plugin marketplace add biotech-shopware/claude-shopware-skill --ref dev
 codex plugin add shopware-knowledge@biotech-shopware-skills
 ```
 
@@ -41,7 +41,7 @@ If the client does not support branch marketplace URLs, use the direct skill ins
 Direct skill installation from inside Codex:
 
 ```text
-$skill-installer install https://github.com/biotech-shopware/claude-shopware-skill/tree/ai-tooling-refactoring/plugins/shopware-knowledge/skills/shopware-development
+$skill-installer install https://github.com/biotech-shopware/claude-shopware-skill/tree/dev/plugins/shopware-knowledge/skills/shopware-development
 ```
 
 Invoke `$shopware-development <task>`. Restart the client after a direct skill installation. IDE, CLI, and app discovery depend on the host and configuration where each runs; there is no cross-device automatic sync.
@@ -75,9 +75,9 @@ No MCP runtime, hook, external service, or additional plugin is required. When i
 
 - [Skill and topic routing](plugins/shopware-knowledge/skills/shopware-development/SKILL.md)
 - [Plugin documentation](plugins/shopware-knowledge/README.md) and [detailed 0.10.0 changes](plugins/shopware-knowledge/CHANGELOG.md)
-- [Preservation ledger](docs/maintenance/preservation-ledger.md), [correction evidence](docs/maintenance/corrections.md), and [validation results](docs/maintenance/validation-results.md)
-- [Installation checks](docs/verify-install.md) and [upstream handoff](docs/maintenance/upstream-handoff.md)
-- [Prepared review description and QA guide](docs/maintenance/pull-request.md)
+- [Source verification](docs/maintenance/source-verification.md): statements checked against Shopware core, and what was corrected
+- [Scored evaluation cases](eval/README.md) and [installation checks](docs/verify-install.md)
+- [Maintenance records](docs/maintenance/README.md), including the frozen 0.10.0 preparation documents
 - [CodeRabbit review profile](integrations/coderabbit/shopware-review.md); copy to `.rules/shopware-review.md` in the reviewed repository
 - [Future optional retrieval design](docs/maintenance/retrieval-design.md)
 - [Historical changelog](CHANGELOG.md) and [MIT license](LICENSE)

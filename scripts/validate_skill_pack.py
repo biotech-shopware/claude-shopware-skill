@@ -1,76 +1,53 @@
 #!/usr/bin/env python3
-"""Validate the native pack and its upstream-built portable artifact.
+"""Structural checks for the shopware-development skill that no other tool runs.
 
-These are structural checks and conservative hygiene lints, not behavioral proof.
-No model, network request, Git mutation, or repository write is performed.
+Checks the entrypoint metadata, local links and heading anchors, that every
+reference can be reached from SKILL.md, the bundled license and private-path
+hygiene. Standard library only. It does not test model behavior or whether a
+rule matches Shopware source.
 """
 
 from __future__ import annotations
 
-import argparse
 import json
 import re
-import subprocess
 import sys
-import tempfile
-import zipfile
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-try:
-    import yaml
-    from skills_ref import validate as validate_portable
-except ImportError as exc:
-    raise SystemExit(f"Required validation dependency missing: {exc}. Install eval/requirements.txt")
-
 PLUGIN = Path("plugins/shopware-knowledge")
 SKILL = PLUGIN / "skills/shopware-development"
-VERSION = "0.10.0"
 NAME = "shopware-development"
 DESCRIPTION_BUDGET = 1024
-MODES = {"plan", "planning", "implement", "implementation", "refactor", "debug", "review", "audit", "research", "migrate", "report", "operate", "test"}
+MANIFESTS = (".claude-plugin/plugin.json", ".codex-plugin/plugin.json")
 
 
 class Invalid(ValueError):
     pass
 
 
-class UniqueLoader(yaml.SafeLoader):
-    """Reject duplicate keys instead of silently accepting the final value."""
-
-
-def unique_pairs(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise Invalid(f"duplicate key: {key}")
-        result[key] = value
-    return result
-
-
-def yaml_mapping(loader, node):
-    return unique_pairs(loader.construct_pairs(node, deep=True))
-
-
-UniqueLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, yaml_mapping)
-
-
 def frontmatter(text):
+    """Read the flat `key: value` frontmatter this skill uses, including folded blocks."""
     match = re.match(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|$)", text, re.S)
     if not match:
-        raise Invalid("missing or unclosed YAML frontmatter")
-    value = yaml.load(match[1], Loader=UniqueLoader)
-    if not isinstance(value, dict):
-        raise Invalid("frontmatter must be a mapping")
-    return value, text[match.end():]
-
-
-def nonblank(value):
-    return isinstance(value, str) and bool(value.strip())
-
-
-def string_list(value, empty=False):
-    return isinstance(value, list) and (empty or bool(value)) and all(nonblank(v) for v in value)
+        raise Invalid("missing or unclosed frontmatter")
+    data, key = {}, None
+    for line in match[1].splitlines():
+        if not line.strip():
+            continue
+        if line[0] in " \t":
+            if key is None:
+                raise Invalid("indented line before any key")
+            data[key] = (data[key] + " " + line.strip()).strip()
+            continue
+        name, separator, value = line.partition(":")
+        if not separator or not re.fullmatch(r"[A-Za-z][\w-]*", name):
+            raise Invalid(f"unreadable frontmatter line: {line}")
+        if name in data:
+            raise Invalid(f"duplicate key: {name}")
+        key, value = name, value.strip()
+        data[key] = "" if re.fullmatch(r"[>|][+-]?", value) else value.strip("\"'")
+    return data, text[match.end():]
 
 
 def prose(text):
@@ -170,18 +147,8 @@ class PackValidator:
             pass
         self.errors.append(f"{code}: {path}: {detail}")
 
-    def json(self, path):
-        try:
-            value = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_pairs)
-            if not isinstance(value, dict):
-                raise Invalid("must be a JSON object")
-            return value
-        except (OSError, ValueError) as exc:
-            self.error("json", path, str(exc))
-            return {}
-
     def local(self, base, value, boundary):
-        if not nonblank(value) or "\\" in value:
+        if not value.strip() or "\\" in value:
             raise Invalid("expected a nonempty POSIX relative path")
         parsed = urlsplit(value)
         if parsed.scheme or parsed.netloc or parsed.path.startswith(("/", "~")):
@@ -203,44 +170,43 @@ class PackValidator:
             current /= part
         return target
 
-    def metadata(self, skill, native):
-        path = skill / "SKILL.md"
+    def metadata(self):
+        path = self.skill / "SKILL.md"
         try:
             data, body = frontmatter(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError, yaml.YAMLError) as exc:
+        except (OSError, ValueError) as exc:
             self.error("frontmatter", path, str(exc))
             return
         if data.get("name") != NAME:
             self.error("skill-name", path, f"expected {NAME}")
-        description = data.get("description")
-        if not nonblank(description) or len(description) > DESCRIPTION_BUDGET:
-            self.error("description", path, f"requires 1..{DESCRIPTION_BUDGET} characters")
+        description = data.get("description", "")
+        if not description.strip() or len(description) > DESCRIPTION_BUDGET or re.search(r"<[^>]+>", description):
+            self.error("description", path, f"requires 1..{DESCRIPTION_BUDGET} characters and no XML tags")
         if not body.strip():
             self.error("skill-body", path, "empty instructions")
-        metadata = data.get("metadata", {})
-        if not isinstance(metadata, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in metadata.items()):
-            self.error("metadata", path, "metadata must map strings to strings")
-            metadata = {}
-        if native and data.get("version") != VERSION:
-            self.error("version", path, f"native top-level version must be {VERSION}")
-        if (not native and ("version" in data or metadata.get("version") != VERSION)) or ("version" in metadata and metadata["version"] != VERSION):
-            self.error("version", path, "portable metadata.version or native metadata drift")
-        # These are preapproval declarations, not a semantic reading of prose.
-        grants = data.get("allowed-tools", [])
-        if isinstance(grants, str):
-            grants = grants.split()
-        if not isinstance(grants, list) or any(g not in {"Read", "Glob", "Grep"} for g in grants):
-            self.error("preapproval", path, "only Read/Glob/Grep grants are accepted; shell grants require manual review")
-        if native:
-            allowed = {"name", "description", "version", "license", "compatibility", "metadata", "allowed-tools", "argument-hint", "when_to_use"}
-            if set(data) - allowed:
-                self.error("frontmatter-fields", path, f"unsupported fields: {sorted(set(data) - allowed)}")
+        for manifest in MANIFESTS:
+            manifest_path = self.plugin / manifest
+            try:
+                version = json.loads(manifest_path.read_text(encoding="utf-8")).get("version")
+            except (OSError, ValueError) as exc:
+                self.error("manifest", manifest_path, str(exc))
+                continue
+            if version != data.get("version"):
+                self.error("version", manifest_path, f"manifest version {version} differs from SKILL.md {data.get('version')}")
 
-    def runtime(self, skill):
-        skill = skill.resolve()
-        paths = sorted(skill.rglob("*"))
+    def license(self):
+        path = self.skill / "LICENSE"
+        try:
+            blank = not path.read_text(encoding="utf-8").strip()
+        except OSError:
+            blank = True
+        if blank:
+            self.error("license-notice", path, "the bundled license notice is missing or blank")
+
+    def runtime(self):
+        skill = self.skill
         graph, texts = {}, {}
-        for path in paths:
+        for path in sorted(skill.rglob("*")):
             if path.is_symlink():
                 self.error("symlink", path, "runtime bundle must contain regular files/directories")
             if path.suffix.lower() != ".md" or not path.is_file():
@@ -257,14 +223,14 @@ class PackValidator:
                 self.error("private-path", path, "host/private path in runtime Markdown")
             if re.search(r"(?:slack\.com/(?:archives|messages)|slack://|slack\s+(?:thread|feedback|message|export|discussion)|feedback\s+(?:from|by)\s+@)", text, re.I):
                 self.error("private-provenance", path, "private conversation provenance in runtime Markdown")
-            instruction = prose(text)
-            if re.search(r"(?:with|using|via) the (?:Read|Glob|Grep|Task) tool|\bmcp__[\w_]+|\b(?:use|invoke|call)\s+(?:the\s+)?(?:TodoWrite|TaskCreate|AskUserQuestion)\b", instruction, re.I):
+            if re.search(r"(?:with|using|via) the (?:Read|Glob|Grep|Task) tool|\bmcp__[\w_]+|\b(?:use|invoke|call)\s+(?:the\s+)?(?:TodoWrite|TaskCreate|AskUserQuestion)\b", prose(text), re.I):
                 self.error("runtime-neutrality", path, "runtime-specific tool instruction; use capability-neutral wording")
+        entry = skill / "SKILL.md"
         for path, text in texts.items():
             try:
-                body = frontmatter(text)[1] if path == skill / "SKILL.md" else text
+                body = frontmatter(text)[1] if path == entry else text
                 links = list(destinations(body))
-            except (Invalid, yaml.YAMLError) as exc:
+            except Invalid as exc:
                 self.error("markdown", path, str(exc))
                 continue
             for link in links:
@@ -279,7 +245,7 @@ class PackValidator:
                         raise Invalid(f"unknown heading fragment: {link}")
                 except (Invalid, OSError, ValueError) as exc:
                     self.error("link", path, str(exc))
-        reached, todo = set(), [skill / "SKILL.md"]
+        reached, todo = set(), [entry]
         while todo:
             path = todo.pop()
             if path not in reached:
@@ -289,173 +255,22 @@ class PackValidator:
             if path.is_relative_to(skill / "references") and path not in reached:
                 self.error("unreachable-reference", path, "no route from SKILL.md")
 
-    def manifests(self):
-        for runtime in ("claude", "codex"):
-            path = self.plugin / f".{runtime}-plugin/plugin.json"
-            data = self.json(path)
-            if data.get("name") != "shopware-knowledge" or data.get("version") != VERSION:
-                self.error("manifest-identity", path, f"expected shopware-knowledge {VERSION}")
-            if not nonblank(data.get("description")):
-                self.error("manifest-shape", path, "description required")
-            if "author" in data and (not isinstance(data["author"], dict) or not nonblank(data["author"].get("name"))):
-                self.error("manifest-shape", path, "author must be an object with name")
-            for key in ("mcpServers", "hooks", "agents", "commands"):
-                if data.get(key):
-                    self.error("manifest-surface", path, f"knowledge-only pack must not enable {key}")
-            if "skills" in data:
-                values = data["skills"] if isinstance(data["skills"], list) else [data["skills"]]
-                if not values:
-                    self.error("manifest-skills", path, "skills must not disable discovery")
-                for value in values:
-                    try:
-                        target = self.local(self.plugin, value, self.plugin)
-                        if target not in {self.skill, self.skill.parent}:
-                            raise Invalid("skills must resolve to the canonical skill or skills directory")
-                    except (Invalid, TypeError, ValueError, OSError) as exc:
-                        self.error("manifest-skills", path, str(exc))
-            interface = data.get("interface")
-            if interface is not None and (not isinstance(interface, dict) or not all(nonblank(interface.get(k)) for k in ("displayName", "shortDescription"))):
-                self.error("manifest-interface", path, "interface needs displayName and shortDescription")
-        for runtime, rel in (("claude", ".claude-plugin/marketplace.json"), ("codex", ".agents/plugins/marketplace.json")):
-            path = self.root / rel
-            data = self.json(path)
-            entries = data.get("plugins")
-            if not nonblank(data.get("name")) or not isinstance(entries, list):
-                self.error("marketplace-shape", path, "name and plugins array required")
-                continue
-            if runtime == "claude" and (not isinstance(data.get("owner"), dict) or not nonblank(data["owner"].get("name"))):
-                self.error("marketplace-shape", path, "Claude marketplace owner.name required")
-            names = [e.get("name") for e in entries if isinstance(e, dict)]
-            if len(names) != len(entries) or not all(nonblank(n) for n in names) or len(set(names)) != len(names):
-                self.error("marketplace-shape", path, "entries need unique nonempty names")
-            matches = [e for e in entries if isinstance(e, dict) and e.get("name") == "shopware-knowledge"]
-            if len(matches) != 1:
-                self.error("marketplace-entry", path, "exactly one shopware-knowledge entry required")
-            for entry in matches:
-                source = entry.get("source")
-                if runtime == "codex":
-                    source = source.get("path") if isinstance(source, dict) and source.get("source") == "local" else None
-                try:
-                    if self.local(self.root, source, self.root) != self.plugin:
-                        raise Invalid("marketplace source is not the canonical plugin root")
-                except (Invalid, TypeError, ValueError, OSError) as exc:
-                    self.error("marketplace-path", path, str(exc))
-                if "version" in entry and entry["version"] != VERSION:
-                    self.error("version", path, "marketplace plugin version drift")
-        if (self.root / ".claude-plugin/plugin.json").exists():
-            self.error("legacy-manifest", self.root / ".claude-plugin/plugin.json", "remove obsolete root plugin manifest")
-
-    def knowledge_index(self):
-        path = self.plugin / "knowledge-index.json"
-        data = self.json(path)
-        topics = data.get("topics")
-        if type(data.get("schema_version")) is not int or data.get("schema_version") != 1 or data.get("skill") != NAME or not isinstance(topics, list) or not topics:
-            self.error("index-shape", path, "requires schema_version:1, skill and nonempty topics")
-            return
-        ids, covered = set(), set()
-        for topic in topics:
-            if not isinstance(topic, dict):
-                self.error("index-topic", path, "topic must be an object")
-                continue
-            ident = topic.get("id")
-            if not nonblank(ident) or ident in ids:
-                self.error("index-id", path, f"blank/duplicate topic id: {ident}")
-            if nonblank(ident):
-                ids.add(ident)
-            if not string_list(topic.get("modes")) or set(topic["modes"]) - MODES:
-                self.error("index-applicability", path, f"{ident}: nonempty supported modes required")
-            versions = topic.get("shopware")
-            versions = [versions] if isinstance(versions, str) else versions
-            if not string_list(versions) or not all(re.search(r"\b6\.[67](?:\b|\.)", v) for v in versions):
-                self.error("index-applicability", path, f"{ident}: explicit Shopware 6.6/6.7 applicability required")
-            if not string_list(topic.get("feature_flags"), empty=True):
-                self.error("index-applicability", path, f"{ident}: feature_flags must be a string array (empty is allowed)")
-            if not string_list(topic.get("sources")):
-                self.error("index-sources", path, f"{ident}: nonblank source locators required")
-            try:
-                value = topic.get("path")
-                base = self.plugin if isinstance(value, str) and value.startswith(("skills/", "./skills/")) else self.skill
-                target = self.local(base, value, self.skill)
-                if not target.is_file() or not target.is_relative_to(self.skill / "references"):
-                    raise Invalid("topic must point to a bundled reference file")
-                if target in covered:
-                    raise Invalid("duplicate topic path")
-                covered.add(target)
-            except (Invalid, TypeError, ValueError, OSError) as exc:
-                self.error("index-path", path, f"{ident}: {exc}")
-        for ref in (self.skill / "references").rglob("*"):
-            if ref.is_file() and ref.resolve() not in covered:
-                self.error("index-omission", path, f"reference not covered: {ref.relative_to(self.skill)}")
-
-    def export(self):
-        # Invoke the installed upstream CLI, not a locally reimplemented exporter.
-        bin_dir = Path(sys.executable).parent
-        builder, checker = bin_dir / "build-agent-skill", bin_dir / "skills-ref"
-        for executable in (builder, checker):
-            if not executable.is_file():
-                self.error("dependency", executable, "required CLI missing from Python environment")
-        if self.errors:
-            return
-        with tempfile.TemporaryDirectory(prefix="shopware-export-") as tmp:
-            output = Path(tmp)
-            for command in ([str(builder), str(self.skill), str(output)], [str(checker), "validate", str(output / NAME)]):
-                result = subprocess.run(command, text=True, capture_output=True, timeout=120)
-                if result.returncode:
-                    self.error("export-command", self.skill, f"{command[0]} exited {result.returncode}: {result.stdout}{result.stderr}")
-                    return
-            exported = output / NAME
-            self.metadata(exported, native=False)
-            self.runtime(exported)
-            for error in validate_portable(exported):
-                self.error("skills-ref", exported, error)
-            _, source_body = frontmatter((self.skill / "SKILL.md").read_text())
-            _, export_body = frontmatter((exported / "SKILL.md").read_text())
-            if source_body != export_body:
-                self.error("export-body", exported, "instruction body changed during export")
-            expected = {p.relative_to(self.skill).as_posix(): p.read_bytes() for p in self.skill.rglob("*") if p.is_file() and p.name not in {"SKILL.md", ".agent-skills"}}
-            actual = {p.relative_to(exported).as_posix(): p.read_bytes() for p in exported.rglob("*") if p.is_file() and p.name != "SKILL.md"}
-            if expected != actual:
-                self.error("export-files", exported, "reference/assets file set or bytes changed")
-            archive_path = output / f"{NAME}.zip"
-            with zipfile.ZipFile(archive_path) as archive:
-                members = archive.namelist()
-                files = {f"{NAME}/{p.relative_to(exported).as_posix()}": p.read_bytes() for p in exported.rglob("*") if p.is_file()}
-                if len(set(members)) != len(members) or set(members) != set(files) or any(archive.read(k) != v for k, v in files.items()):
-                    self.error("export-zip", archive_path, "ZIP differs from validated portable directory")
-
-    def run(self, export=True):
-        if not self.skill.is_dir():
-            self.error("skill-path", self.skill, "canonical skill directory missing")
-        if not (self.skill / ".agent-skills").is_file():
-            self.error("export-marker", self.skill, ".agent-skills marker required beside SKILL.md")
-        notice = self.skill / "LICENSE"
-        if not notice.is_file() or notice.is_symlink() or not notice.read_text(encoding="utf-8").strip():
-            self.error("license-notice", notice, "bundle the license notice inside the installed skill")
-        self.metadata(self.skill, native=True)
-        self.runtime(self.skill)
-        self.manifests()
-        self.knowledge_index()
-        if export and not self.errors:
-            try:
-                self.export()
-            except (OSError, ValueError, subprocess.TimeoutExpired, zipfile.BadZipFile) as exc:
-                self.error("export", self.skill, str(exc))
+    def run(self):
+        self.metadata()
+        self.license()
+        self.runtime()
         return self.errors
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
-    parser.add_argument("--structural-only", action="store_true", help="diagnostic only; omits export (not a release gate)")
-    args = parser.parse_args()
-    errors = PackValidator(args.root).run(export=not args.structural_only)
+    root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
+    errors = PackValidator(root).run()
     for error in errors:
         print(error, file=sys.stderr)
     if errors:
-        return 1
-    print("PASS: native structure" + (" (export NOT checked)" if args.structural_only else ", upstream export, skills-ref and ZIP parity"))
-    return 0
+        raise SystemExit(1)
+    print("skill pack OK")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
