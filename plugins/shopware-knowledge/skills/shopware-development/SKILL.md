@@ -15,7 +15,7 @@ description: >-
   recurring commerce, Flow Builder and Rule Builder, HTTP cache and Varnish,
   Messenger queues and scheduled tasks, Elasticsearch/OpenSearch indexing,
   snippets and translations, accessibility, and tests.
-version: 0.11.1
+version: 0.11.2
 license: MIT
 ---
 
@@ -43,6 +43,7 @@ These hold in every mode, whichever references are open:
 - A login requirement is not an ownership check, and an Admin API action route without `_acl` has no route-level privilege check: trace the entity load to its owner or privilege check before judging it. See [22 Review protocol](references/22-code-review-protocol.md).
 - Never edit `vendor/`; patch through Composer. Detect workers, Redis, reverse proxy, and search from project configuration before assuming them. See [25 Dependency tooling](references/25-patching-and-dependency-tooling.md) and [11 Operations](references/11-quality-and-operations.md).
 - Name a class, method, route, block, config key, or flag only after finding it in the target version's source, and check `@internal`, `@deprecated`, and the version it first appears in. See [01 Source rules](references/01-source-hierarchy.md).
+- In a review, check that every core class, interface, and constant the code uses still exists in the target version: a removed one fails only on the path that uses it, and a `catch` on it silently stops matching. See [22 Review protocol](references/22-code-review-protocol.md#check-core-symbols-against-the-target-version).
 
 ## Select Mode
 

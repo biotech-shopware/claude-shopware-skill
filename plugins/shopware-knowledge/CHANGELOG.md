@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.11.2] - Unreleased
+
+### Review Coverage
+
+- Add a review step and an always-apply rule: check that every core class, interface, and constant the reviewed code uses still exists in the target version. A removed class fails only on the path that uses it (`new`, `throw new`, static call), and a `catch` or `instanceof` on it silently never matches. Example verified against v6.6.10.30 and v6.7.15.1: `InactiveCustomerException` is gone; core reports the case with `CustomerException::customerOptinNotCompleted()`.
+
 ## [0.11.1] - Unreleased
 
 ### Entrypoint and Navigation

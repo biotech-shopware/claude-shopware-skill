@@ -1,6 +1,6 @@
 # Review Coverage Protocol
 
-Index: baseline, coverage, enumeration, sibling comparison, challenge, prior findings, reporting.
+Index: baseline, coverage, enumeration, sibling comparison, core symbols, challenge, prior findings, reporting.
 
 ## Baseline and Scope
 
@@ -29,6 +29,27 @@ one parameterized query does not clear a sibling that interpolates input.
 ## Compare Siblings
 
 Compare similar methods, routes, processors, or handlers for version/language scoping, visibility, parameter binding, transactions, and error handling. A difference is a lead to investigate, not automatically a defect: it may represent an intentional contract difference. A login requirement on a route is not an ownership check. Using `SalesChannelRepository` alone does not prove visibility scoping: it adds sales channel criteria only for definitions implementing `SalesChannelDefinitionInterface`.
+
+## Check Core Symbols Against the Target Version
+
+Plugin code that has lived through an upgrade can still use core classes the target version no longer ships. PHP does not resolve a `use` line when the file loads, so the failure appears only where the symbol is used:
+
+- `extends` or `implements` a missing type: fatal when the class is loaded.
+- `new`, `throw new`, or a static call on a missing class: `Error` when that line runs, often on a rare path.
+- `catch` or `instanceof` with a missing class: no error, and it never matches, so the handler is silently dead.
+
+For every `Shopware\...` class, interface, constant, and static factory the reviewed files use, confirm it exists in the installed version (`vendor/shopware/...`) or the matching core tag. Static analysis run against the installed core finds the same in bulk. When neither is available, list the symbols you could not check instead of assuming they exist.
+
+```php
+use Shopware\Core\Checkout\Customer\Exception\InactiveCustomerException;
+
+// Bad on 6.6 and 6.7: core ships no such class. A valid login by a customer
+// who has not confirmed double opt-in reaches this line and ends in HTTP 500.
+throw new InactiveCustomerException($customer->getId());
+
+// Core 6.7 reports that case with the exception factory.
+throw CustomerException::customerOptinNotCompleted($customer->getId());
+```
 
 ## Challenge Findings
 

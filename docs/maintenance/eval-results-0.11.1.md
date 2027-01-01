@@ -73,6 +73,10 @@ Two cases were run with Codex and the skill invoked by name, and read against th
 | Skill loads in all Haiku and Sonnet runs | Not met on Sonnet: 4 of 8. Haiku 4 of 4 |
 | Skill loads on all 12 Shopware prompts and on none of the 8 others | Met |
 
+## After these runs
+
+0.11.2 adds one review rule: check that every core class the reviewed code uses still exists in the target version. The fixed cases were not run again for it, and none of them tests it.
+
 ## Limits
 
 - One or two runs per case. Differences of a few hundredths are noise.

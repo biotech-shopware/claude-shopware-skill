@@ -2,7 +2,7 @@
 
 Shopware 6.7 development and review guidance with explicit 6.6 compatibility. One self-contained skill covers backend/DAL, classic storefront, administration, CMS, payments, recurring commerce, cart/checkout, cache/Varnish, queues, indexing, translations, accessibility, and testing.
 
-The `dev` branch holds **shopware-knowledge 0.11.1**: version 0.10.0 as contributed to Shopware AI Coding Tools, plus corrections from a full check against Shopware source and the entrypoint improvements that follow as a second contribution. It is not a published release. The plugin is named `shopware-knowledge`; the skill remains `shopware-development`. References do not limit reasoning, investigation depth, or solution breadth.
+The `dev` branch holds **shopware-knowledge 0.11.2**: version 0.10.0 as contributed to Shopware AI Coding Tools, plus corrections from a full check against Shopware source and the entrypoint improvements that follow as a second contribution. It is not a published release. The plugin is named `shopware-knowledge`; the skill remains `shopware-development`. References do not limit reasoning, investigation depth, or solution breadth.
 
 Review: [source preparation #5](https://github.com/biotech-shopware/claude-shopware-skill/pull/5) and [upstream contribution #203](https://github.com/shopwareLabs/ai-coding-tools/pull/203). The upstream contribution targets `main`; installation below uses the source review branch until maintainer acceptance.
 
