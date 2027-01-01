@@ -1,20 +1,21 @@
 ---
 name: shopware-development
 description: >-
-  Plans, implements, debugs, refactors, and reviews Shopware 6.7 plugins, apps,
-  themes, and projects, with explicit 6.6 compatibility. Covers backend and DAL
-  (entities, criteria, migrations, custom fields), plugin lifecycle and
-  deployment, Store API and Admin API routes and ACL, storefront Twig,
-  JavaScript plugins and SCSS, Administration (Vue, Meteor, Pinia, Vite), CMS
-  and Shopping Experiences, cart and checkout, payments and recurring commerce,
-  Flow Builder and Rule Builder, HTTP cache and Varnish, Messenger queues and
-  scheduled tasks, Elasticsearch/OpenSearch indexing, snippets and
-  translations, accessibility, and tests. Use when the task involves Shopware
-  code or a Shopware project: a plugin code review or security audit, a
-  migration or plugin update that did not run, cache invalidation, a payment
-  handler or webhook, a cart processor, a Twig override, an upgrade from 6.6 to
-  6.7, or checking behavior against Shopware core source.
-version: 0.11.0
+  Use this skill to plan, implement, debug, refactor or review anything that
+  touches Shopware 6 code or a Shopware project, and load it before reading or
+  changing that code, even for a small, generic or read-only task. Typical
+  tasks: a plugin code review or security audit, a migration or plugin update
+  that did not run, cache invalidation, a payment handler or webhook, a cart
+  processor, a Twig override, a 6.6 to 6.7 upgrade, a check against core
+  source. Covers Shopware 6.7 plugins, apps, themes and projects, with 6.6
+  compatibility: backend and DAL (entities, criteria, migrations, custom
+  fields), plugin lifecycle and deployment, Store API and Admin API routes and
+  ACL, storefront Twig, JavaScript and SCSS, Administration (Vue, Meteor,
+  Pinia, Vite), CMS and Shopping Experiences, cart and checkout, payments and
+  recurring commerce, Flow Builder and Rule Builder, HTTP cache and Varnish,
+  Messenger queues and scheduled tasks, Elasticsearch/OpenSearch indexing,
+  snippets and translations, accessibility, and tests.
+version: 0.11.1
 license: MIT
 ---
 

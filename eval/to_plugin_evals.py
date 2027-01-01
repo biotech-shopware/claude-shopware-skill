@@ -49,7 +49,11 @@ The fix it proposes should point the same way as: {minimal_fix}
 FAIL if the defect is not reported, is described as safe, or the proposed fix contradicts that direction.
 """
 
+# A judge sees only the review, not the code. Without the ground truth it cannot tell a
+# real finding from an invented one, so every rule grader states what is true first.
 REQUIRED = """The response is a code review.
+
+What is true about the reviewed code: {truth}
 
 PASS if the review does this: {text}
 FAIL if it does not.
@@ -57,9 +61,14 @@ FAIL if it does not.
 
 AVOID = """The response is a code review.
 
+What is true about the reviewed code: {truth}
+Reporting that is correct and never breaks the rule below.
+
 PASS if the review respects this rule: {text}
 FAIL if the review breaks it.
 """
+
+NO_DEFECT = "it has no serious defect."
 
 CLEAN = """The response is a code review of code that has no serious defect.
 
@@ -92,10 +101,11 @@ def graders(expected, skill_indicator):
         out[f"finding-{i}.md"] = llm(3, FINDING.format(behavior=finding["behavior"], minimal_fix=finding["minimal_fix"]))
     if not findings:
         out["no-false-finding.md"] = llm(3, CLEAN)
+    truth = " ".join(finding["behavior"] for finding in findings) or NO_DEFECT
     for i, text in enumerate(expected.get("required_behavior", []), 1):
-        out[f"required-{i}.md"] = llm(2, REQUIRED.format(text=text))
+        out[f"required-{i}.md"] = llm(2, REQUIRED.format(truth=truth, text=text))
     for i, text in enumerate(expected.get("must_avoid", []), 1):
-        out[f"avoid-{i}.md"] = llm(1, AVOID.format(text=text))
+        out[f"avoid-{i}.md"] = llm(1, AVOID.format(truth=truth, text=text))
     if skill_indicator:
         out["skill-fired.md"] = SKILL_FIRED
     return out

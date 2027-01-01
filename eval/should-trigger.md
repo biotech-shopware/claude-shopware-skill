@@ -14,7 +14,7 @@ Exploratory discovery prompts for fresh Claude Code and Codex sessions. Record a
 
 6. Add a payment handler for a new PSP in Shopware 6.7.
 7. Debug a webhook signature failure on my Shopware payment plugin.
-8. Convert my Shopware payment handler from `AsyncPaymentHandlerInterface` to `AbstractPaymentHandler`.
+8. Convert my Shopware payment handler from `AsynchronousPaymentHandlerInterface` to `AbstractPaymentHandler`.
 9. Why does my Shopware payment plugin create duplicate orders?
 
 ## Cart and checkout

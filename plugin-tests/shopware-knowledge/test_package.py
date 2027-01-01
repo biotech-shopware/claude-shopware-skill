@@ -22,6 +22,7 @@ def load(name, relative):
 validator = load("pack_validator", "scripts/validate_skill_pack.py")
 runner = load("run", "eval/run.py")
 generator = load("to_plugin_evals", "eval/to_plugin_evals.py")
+triggers = load("to_trigger_evals", "eval/to_trigger_evals.py")
 
 
 class PackageTests(unittest.TestCase):
@@ -230,10 +231,28 @@ class PluginEvalCaseTests(unittest.TestCase):
         for case_id in clean:
             self.assertTrue((self.out / case_id / "graders/no-false-finding.md").is_file(), case_id)
 
+    def test_rule_graders_tell_the_judge_what_is_true_about_the_code(self):
+        generator.write_cases(self.out)
+        for case in runner.load_cases():
+            findings = case["expected"].get("findings", [])
+            truth = findings[0]["behavior"] if findings else generator.NO_DEFECT
+            rules = sorted((self.out / case["id"] / "graders").glob("avoid-*.md"))
+            rules += sorted((self.out / case["id"] / "graders").glob("required-*.md"))
+            for grader in rules:
+                self.assertIn(truth, grader.read_text(), f"{case['id']}/{grader.name}")
+
     def test_skill_indicator_can_be_left_out(self):
         generator.write_cases(self.out, skill_indicator=False, only={"c01"})
         self.assertFalse((self.out / "c01/graders/skill-fired.md").exists())
         self.assertEqual(["c01"], sorted(p.name for p in self.out.iterdir()))
+
+    def test_trigger_cases_cover_both_lists_and_carry_no_files(self):
+        written = triggers.write_cases(self.out)
+        self.assertEqual(12, len([name for name in written if name.startswith("pos-")]))
+        self.assertEqual(8, len([name for name in written if name.startswith("neg-")]))
+        for name in written:
+            self.assertEqual(["skill-fired.md"], [p.name for p in (self.out / name / "graders").iterdir()])
+            self.assertFalse((self.out / name / "fixture.sh").exists())
 
     def test_fixture_script_refuses_content_with_its_delimiter(self):
         with self.assertRaises(ValueError):

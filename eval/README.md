@@ -17,6 +17,19 @@ eval/run-claude.sh new worktree --case c01 --model claude-opus-5-6 --runs 1 --ma
 
 Every run is a model call billed to the signed-in account. Results are written to `eval/results/`, which is not committed.
 
+Read the reviews as well as the score. A judge model grades each rubric line from the review text alone, two votes of three, so a single failed line can be a judge error. Run a case three times before calling it a regression. The last results are in [eval-results-0.11.1.md](../docs/maintenance/eval-results-0.11.1.md).
+
+## Claude Code: does the skill load
+
+`to_trigger_evals.py` writes 20 short cases, 12 from `should-trigger.md` and 8 from `should-not-trigger.md`, that only record whether the skill was loaded.
+
+```bash
+python3 eval/to_trigger_evals.py /tmp/shopware-trigger-cases
+SHOPWARE_EVAL_CASES=/tmp/shopware-trigger-cases eval/run-claude.sh trigger worktree --runs 1 --max-cost-usd 4
+```
+
+The skill should be loaded in every `pos-*` case and in no `neg-*` case, so the report shows the `neg-*` cases as failed when all is well. Repeat with `--model` for each model you care about: loading differs by model.
+
 ## Codex: manual runs
 
 `run.py` materializes a case and can invoke the Codex CLI. Nothing scores the output; read it against the rubric.

@@ -1,6 +1,6 @@
 {
   "name": "shopware-knowledge",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "description": "Version-aware Shopware 6.6/6.7 development and review knowledge with concrete examples and source anchors.",
   "author": {"name": "biotech-shopware"},
   "license": "MIT",

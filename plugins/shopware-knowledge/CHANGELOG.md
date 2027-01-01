@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.11.1] - Unreleased
+
+### Entrypoint and Navigation
+
+- Open the description with the instruction to load the skill before reading or changing Shopware code, even for a small or read-only task. On four review cases Haiku 5.5 loaded the skill in 0 of 4 runs before this change and in 4 of 4 after it. Sonnet 5.6 still skips it on two cases that read as generic PHP (4 of 8 runs).
+
+### Maintenance
+
+- Correct two evaluation fixtures: clean control c12 used `AsyncPaymentHandlerInterface`, which does not exist in 6.6 (the interface is `AsynchronousPaymentHandlerInterface`), and clean control c13 had a package file with no autoload mapping.
+- Tell each rule grader what is true about the reviewed code. A judge that sees only the review could not tell a real finding from an invented one and failed correct reviews.
+
 ## [0.11.0] - Unreleased
 
 ### Accuracy
