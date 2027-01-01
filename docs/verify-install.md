@@ -29,4 +29,4 @@ See [eval/README.md](../eval/README.md) for the scored Claude Code runner and th
 
 Use the host `build-agent-skill` exporter. Its ZIP contains the skill directory with `SKILL.md` and bundled references; inspect the archive and run `skills-ref validate` on the exported folder. Upload through the custom Skills UI only where supported. Native-app chat upload is distinct from Claude Code installation and is not a repository execution test.
 
-Executed results and outstanding gates are recorded in [validation results](maintenance/validation-results.md). Do not mark blocked Claude authentication, missing integration dependencies, or unrun browser/provider checks as passed.
+The latest scored results are in [eval results](maintenance/eval-results-0.11.1.md). The checks run while preparing 0.10.0 are a frozen record in [validation results](maintenance/validation-results.md). Do not mark blocked Claude authentication, missing integration dependencies, or unrun browser/provider checks as passed.

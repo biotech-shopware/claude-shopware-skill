@@ -3,6 +3,7 @@
 ## Current
 
 - [source-verification.md](source-verification.md): statements in the references checked against Shopware core at a pinned tag, with every correction and its evidence.
+- [eval-results-0.11.1.md](eval-results-0.11.1.md): scored runs of the fixed cases with and without the skill, on Opus 5.6, Sonnet 5.6 and Haiku 5.5, and whether each model loads the skill.
 - [corrections.md](corrections.md): rationale for the corrections made while preparing 0.10.0.
 - [retrieval-design.md](retrieval-design.md): notes for an optional retrieval layer. Nothing ships for it.
 

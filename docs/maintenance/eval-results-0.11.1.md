@@ -6,7 +6,7 @@ Run on 2027-01-01 with Claude Code 2.1.296 and `eval/run-claude.sh`. Reviews ran
 
 - **0.11.1 is not weaker than 0.10.0.** On the corrected cases it passed every rubric line in all 14 cases (score 1.00); 0.10.0 scored 0.97. With one run per case that gap is within noise.
 - **The 14 fixed cases are too easy for Opus 5.6 to show what the skill adds.** Without the skill it found all 11 planted defects in both runs. Every skill version did the same.
-- **The one difference that did show was Shopware-specific.** A fixture used an interface name that does not exist in Shopware 6.6. With the skill, 4 of 4 reviews reported it. Without the skill, 2 of 2 reviews said the interface "is still present".
+- **The one difference that did show was Shopware-specific.** A fixture used an interface name that does not exist in Shopware 6.6. With the skill, 4 of 4 reviews reported it. Without the skill, 2 of 2 reviews said the interface still exists in 6.6.
 - **Loading depends on the model.** Opus 5.6 and Haiku 5.5 load the skill on nearly every Shopware task. Sonnet 5.6 loads it on half of the cases tried.
 
 ## Scores on the 14 fixed cases (Opus 5.6)
@@ -40,7 +40,7 @@ Second pass, after those were corrected, one run per case:
 | c09, rule "no second Save button" | Failed in 1 of 2 runs on 0.11.0 with split judge votes; the review proposed no such thing | Judge error | None needed | 3 of 3 |
 | c13, clean control | Sonnet and Haiku reported a missing autoload mapping | True of the fixture: its `composer.json` had none | Fixture given a realistic package file | Clean in 3 of 3 runs on Sonnet and Haiku |
 
-On the uncorrected c12 the arms differed: 0.10.0 and 0.11.0 reported the wrong interface name in 4 of 4 runs, the run without the skill confirmed the name as valid in 2 of 2, and 0.7.3 missed it in its one run (its own reference carried the same wrong name at the time).
+On the uncorrected c12 the arms differed: 0.10.0 and 0.11.0 reported the wrong interface name in 4 of 4 runs, the run without the skill confirmed the name as valid in 2 of 2, and 0.7.3 missed it in its one run. The references of 0.10.0 and 0.11.0 name the real interface; those of 0.7.3 name neither.
 
 On the uncorrected c13, Opus 5.6 without the skill reported the missing autoload mapping as a defect in 1 of 2 runs. With the skill it listed the same gap as an open question about the package, not as a defect.
 
